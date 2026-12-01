@@ -1,0 +1,67 @@
+@{
+    ViewData["Title"] = "Bank / NBFC Application";
+}
+<div class="page-head">
+    <div>
+        <h1>Bank / NBFC Application</h1>
+        <div class="sub">Step 4 · log files with lenders and track their progress</div>
+    </div>
+    <button class="btn btn-crm" onclick="crm.openApplication({}, reload)"><i class="bi bi-plus-lg"></i> Log application</button>
+</div>
+
+<div class="stage-tabs" id="tabs">
+    <button class="active" data-s="">All</button>
+    <button data-s="Logged">Logged</button>
+    <button data-s="Under Process">Under process</button>
+    <button data-s="Approved">Approved</button>
+    <button data-s="Rejected">Rejected</button>
+    <button data-s="Disbursed">Disbursed</button>
+    <button data-s="Withdrawn">Withdrawn</button>
+</div>
+
+<div class="crm-card">
+    <div class="bd">
+        <div class="grid-filters">
+            <select class="form-select form-select-sm" id="fBank"></select>
+        </div>
+        <table id="grid" class="table table-sm w-100">
+            <thead>
+                <tr><th>Lead no</th><th>Customer</th><th>Loan type</th><th>Lender</th><th>Ref no</th><th>Login date</th><th class="text-end">Applied</th>
+                    <th>Tenure</th><th>Ageing</th><th>Status</th><th></th></tr>
+            </thead>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let st = '';
+        crm.fill('#fBank', '/Lookup/Banks', 'All banks / NBFCs');
+
+        const dt = crm.grid('#grid', '/Application/ApplicationGetData', [
+            { data: 'LeadNo', render: (d, t, r) => `<a href="/Lead/Detail/${r.LeadId}#tabApps">${crm.esc(d)}</a>` },
+            { data: 'CustomerName', render: (d, t, r) => `<a class="fw-semibold" href="/Lead/Detail/${r.LeadId}#tabApps">${crm.esc(d)}</a><div class="small text-muted">${crm.esc(r.Mobile)}</div>` },
+            { data: 'LoanTypeName' },
+            { data: 'BankName', render: (d, t, r) => `${crm.esc(d)} <span class="small text-muted">${r.BankType}</span>` },
+            { data: 'ApplicationNo' },
+            { data: 'LoginDate', className: 'text-nowrap' },
+            { data: 'AppliedAmount', className: 'text-end amt', render: d => crm.money(d) },
+            { data: 'TenureMonths', render: d => d ? d + ' m' : '—' },
+            { data: 'AgeingDays', render: (d, t, r) => ['Logged', 'Under Process'].includes(r.Status) ? `<span class="${d > 7 ? 'text-danger fw-semibold' : ''}">${d} days</span>` : `<span class="text-muted">${d} days</span>` },
+            { data: 'Status', render: (d, t, r) => crm.status(d) + (r.RejectionReason ? `<div class="small text-danger">${crm.esc(r.RejectionReason)}</div>` : '') },
+            {
+                data: null, orderable: false, className: 'text-end text-nowrap row-actions', render: (d, t, r) => `
+                ${['Logged', 'Under Process'].includes(r.Status) ? `
+                    <button class="btn btn-sm btn-ghost" title="Record decision" onclick="decide(this)"><i class="bi bi-check2-square"></i></button>
+                    <button class="btn btn-sm btn-ghost" title="Edit" onclick="crm.openApplication({applicationId:${r.ApplicationId}}, reload)"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-sm btn-ghost text-danger" title="Withdraw" onclick="crm.confirmPost('Withdraw this application?','/Application/ApplicationWithdraw',{id:${r.ApplicationId}}).then(reload)"><i class="bi bi-arrow-counterclockwise"></i></button>` : ''}
+                ${r.Status === 'Approved' ? `<button class="btn btn-sm btn-ghost text-success" title="Disburse" onclick="crm.openDisbursement({applicationId:${r.ApplicationId}}, reload)"><i class="bi bi-cash-coin"></i></button>` : ''}`
+            }
+        ], { data: () => ({ status: st, bankId: $('#fBank').val() }) });
+
+        function decide(el) { crm.openDecision(dt.row($(el).closest('tr')).data(), reload); }
+        function reload() { dt.ajax.reload(null, false); }
+        $('#fBank').on('change', () => dt.ajax.reload());
+        $('#tabs').on('click', 'button', function () { st = $(this).data('s'); $('#tabs button').removeClass('active'); $(this).addClass('active'); dt.ajax.reload(); });
+    </script>
+}

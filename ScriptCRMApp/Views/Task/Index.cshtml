@@ -1,0 +1,97 @@
+@using ScriptCRMApp.Models
+@{
+    ViewData["Title"] = "Tasks";
+}
+<div class="page-head">
+    <div><h1>Task Management</h1><div class="sub">Client visits, lead follow-ups and other work assigned to employees</div></div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-ghost" href="/Task/Report"><i class="bi bi-bar-chart-line"></i> Task report</a>
+        <button class="btn btn-ghost" onclick="task.assign({ type: 'Client Visit' })"><i class="bi bi-geo-alt"></i> Assign client visit</button>
+        <button class="btn btn-crm" onclick="task.assign()"><i class="bi bi-plus-lg"></i> Assign task</button>
+    </div>
+</div>
+
+<div class="pill-tabs" id="tabs"></div>
+
+<div class="grid-filters">
+    <div class="picker-box"><select class="form-select form-select-sm" id="fEmp" data-placeholder="All employees"></select></div>
+    <select class="form-select form-select-sm" id="fType"><option value="">All task types</option>@foreach (string t in TaskLists.Types){<option>@t</option>}</select>
+    <input type="date" class="form-control form-control-sm" id="fFrom" title="Due from" />
+    <input type="date" class="form-control form-control-sm" id="fTo" title="Due to" />
+    <button class="btn btn-sm btn-link" id="btnClear">Clear filters</button>
+    <a class="btn btn-sm btn-ghost ms-auto" id="btnCsv" href="#"><i class="bi bi-filetype-csv"></i> Export</a>
+</div>
+
+<div id="cards"></div>
+
+@section Scripts {
+    <script src="~/js/task.js" asp-append-version="true"></script>
+    <script>
+        const qs = new URLSearchParams(location.search);
+        let view = qs.get('view') || 'pending';
+        const TABS = [['pending', 'Pending'], ['today', 'Due today'], ['overdue', 'Overdue'], ['open', 'Open'], ['progress', 'In progress'], ['completed', 'Completed'], ['cancelled', 'Cancelled'], ['all', 'All']];
+        const esc = crm.esc;
+
+        const $emp = $('#fEmp');
+        crm.picker($emp, '/Lookup/Employees', null, { all: true });
+        if (qs.get('employeeId')) $.getJSON('/Employee/EmployeeGet', { id: qs.get('employeeId') }).then(r => {
+            if (r.success) { crm.setPicked($emp, r.data.EmployeeId, r.data.EmployeeName + ' (' + r.data.EmpCode + ')'); }
+        });
+
+        function filters() { return { employeeId: $emp.val() || qs.get('employeeId') || 0, taskType: $('#fType').val(), fromDate: $('#fFrom').val(), toDate: $('#fTo').val() }; }
+
+        function loadTabs() {
+            $.getJSON('/Task/TabCounts', { employeeId: filters().employeeId }).then(c => {
+                $('#tabs').html(TABS.map(([k, l]) => `<button data-v="${k}" class="${crm.tone(k)} ${k === view ? 'active' : ''}">${l}<span class="cnt ${k === 'overdue' && c[k] ? 'fw-bold' : ''}">${c[k] || 0}</span></button>`).join(''));
+            });
+        }
+        $('#tabs').on('click', 'button', function () {
+            view = $(this).data('v');
+            $('#tabs button').removeClass('active'); $(this).addClass('active');
+            cards.reload();
+        });
+
+        function card(r) {
+            const open = r.Status === 'Open' || r.Status === 'In Progress';
+            return `<div class="rec-card ${r.IsOverdue ? 'late' : ''}">
+                <div class="rc-bd">
+                    <div class="rc-hd"><a class="rc-title" href="/Task/Detail/${r.TaskId}">${esc(r.Title)}</a><span class="text-nowrap">${task.status(r.Status, r.IsOverdue)}</span></div>
+                    <div class="rc-sub">${esc(r.ContactPerson || r.LeadText || r.TaskNo)}</div>
+                    <div class="rc-contact">${crm.contactLinks(r.ContactMobile)}</div>
+                    <div class="rc-meta">
+                        <div>${task.type(r.TaskType)} <span class="ms-1">${task.pri(r.Priority)}</span></div>
+                        <div>Due: ${task.due(r.DueDate, r.IsOverdue)}</div>
+                        ${r.CompletedOn ? `<div>${r.Status === 'Cancelled' ? 'Cancelled' : 'Done'}: <b>${esc(r.CompletedOn)}</b></div>` : ''}
+                        ${r.LeadId ? `<div class="text-truncate">Lead: <a href="/Lead/Detail/${r.LeadId}">${esc(r.LeadText)}</a></div>` : ''}
+                        ${r.VisitOutcome ? `<div>Outcome: <b>${esc(r.VisitOutcome)}</b></div>` : ''}
+                    </div>
+                    <div class="rc-chips">
+                        <a class="rc-chip text-decoration-none" href="/Employee/Details/${r.AssignedTo}"><i class="bi bi-person-fill"></i> ${esc(r.EmployeeName)}</a>
+                        <span class="rc-chip light">${esc(r.TaskNo)}</span>
+                        ${r.AssignedByName ? `<span class="rc-chip light">by ${esc(r.AssignedByName)} · ${esc(r.CreatedOn)}</span>` : ''}
+                    </div>
+                </div>
+                <div class="rc-ft">
+                    <a class="btn btn-sm btn-outline-primary" href="/Task/Detail/${r.TaskId}"><i class="bi bi-file-earmark-text-fill"></i> ${open ? 'Update status' : 'Details'}</a>
+                    ${r.LeadId ? `<a class="btn btn-sm btn-outline-info" href="/Followup/Lead/${r.LeadId}" title="Lead follow-ups"><i class="bi bi-chat-dots-fill"></i></a>` : ''}
+                    ${open ? `<button class="btn btn-sm btn-outline-warning" onclick="crm.go('/Task/Entry/${r.TaskId}')" title="Edit"><i class="bi bi-pencil-square"></i></button>` : ''}
+                    <button class="btn btn-sm btn-outline-danger" onclick="delTask(${r.TaskId})" title="Delete"><i class="bi bi-trash"></i></button>
+                </div>
+            </div>`;
+        }
+
+        const cards = crm.cardGrid({
+            el: '#cards', url: '/Task/TaskGetData', card, placeholder: 'Search task, employee, lead…', empty: 'No tasks found', emptyIcon: 'bi-list-check',
+            data: () => Object.assign({ view }, filters())
+        });
+
+        function reloadAll() { cards.reload(true); loadTabs(); }
+        function delTask(id) { crm.confirmPost('Delete this task?', '/Task/TaskDelete', { id }).then(reloadAll); }
+
+        $emp.on('change', () => { qs.delete('employeeId'); cards.reload(); loadTabs(); });
+        $('#fType, #fFrom, #fTo').on('change', () => cards.reload());
+        $('#btnClear').on('click', () => { $('#fType,#fFrom,#fTo').val(''); $emp.val(null).trigger('change'); cards.setSearch(''); });
+        $('#btnCsv').on('click', function () { this.href = '/Task/ExportCsv?' + $.param(Object.assign({ view }, filters())); });
+        loadTabs();
+    </script>
+}

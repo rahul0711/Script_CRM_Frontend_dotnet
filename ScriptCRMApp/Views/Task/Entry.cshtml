@@ -1,0 +1,133 @@
+@using ScriptCRMApp.Models
+@{
+    long id = (long)ViewBag.Id;
+    long leadId = (long)ViewBag.LeadId;
+    int employeeId = (int)ViewBag.EmployeeId;
+    ViewData["Title"] = id > 0 ? "Edit task" : "Assign task";
+    string backTo = id > 0 ? "/Task/Detail/" + id : (leadId > 0 ? "/Lead/Detail/" + leadId + "#tabTasks" : "/Task/Index");
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="@backTo" data-back="@backTo"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi bi-person-check me-2"></i>@ViewData["Title"]</h1>
+        <div class="sub">Give work to an employee – a client visit, a follow-up on a lead or any other task</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card" id="frmTask" autocomplete="off">
+    <div class="bd">
+        <input type="hidden" name="TaskId" value="@id" />
+
+        <div class="form-section">Task</div>
+        <div class="row g-3 mb-3">
+            <div class="col-12">
+                <label class="form-label req">Task type</label>
+                <div class="btn-group flex-wrap" role="group" id="typeGroup">
+                    @foreach (string t in TaskLists.Types)
+                    {
+                        string tid = "tt" + t.Replace(" ", "").Replace("-", "");
+                        <input type="radio" class="btn-check" name="TaskType" id="@tid" value="@t" @(t == (string)ViewBag.Type ? "checked" : "")>
+                        <label class="btn btn-outline-secondary btn-sm" for="@tid">@t</label>
+                    }
+                </div>
+            </div>
+            <div class="col-md-6"><label class="form-label">Contact person</label><input class="form-control" name="ContactPerson" maxlength="100" /></div>
+            <div class="col-md-6"><label class="form-label">Contact Mobile No</label><input class="form-control" name="ContactMobile" maxlength="20" inputmode="tel" /></div>
+            <div class="col-md-8"><label class="form-label req">Title</label><input class="form-control" name="Title" maxlength="200" required autofocus placeholder="e.g. Visit customer to collect salary slips" /></div>
+            <div class="col-md-4"><label class="form-label req">Priority</label><select class="form-select" name="Priority">@foreach (string p in TaskLists.Priorities){<option selected="@(p == "Medium")">@p</option>}</select></div>
+            <div class="col-12"><label class="form-label">Instructions / details</label><textarea class="form-control" name="Description" rows="3" maxlength="2000"></textarea></div>
+        </div>
+
+        <div class="form-section">Assignment</div>
+        <div class="row g-3 mb-3">
+            <div class="col-md-5"><label class="form-label req">Assign to employee</label><select class="form-select" name="AssignedTo"></select></div>
+            <div class="col-md-4"><label class="form-label req">Due date &amp; time</label><input type="datetime-local" class="form-control" name="DueDate" required /></div>
+            <div class="col-md-3 d-flex align-items-end gap-1 flex-wrap" id="dueQuick">
+                <button type="button" class="btn btn-ghost btn-sm" data-add="0">Today 6 PM</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-add="1">Tomorrow 11 AM</button>
+            </div>
+            <div class="col-md-8">
+                <label class="form-label" id="leadLbl">Lead (optional)</label>
+                <select class="form-select" name="LeadId"></select>
+                <div class="form-text">Linking a lead puts the assignment and its result on the lead's timeline.</div>
+            </div>
+        </div>
+
+        <div id="visitBox">
+            <div class="form-section">Client visit</div>
+            <div class="row g-3 mb-3">
+                <div class="col-md-8"><label class="form-label req">Visit address</label><input class="form-control" name="VisitAddress" maxlength="300" /></div>
+                <div class="col-md-4"><label class="form-label">City</label><input class="form-control" name="VisitCity" maxlength="80" /></div>
+            </div>
+        </div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="@backTo" data-back="@backTo">Cancel</a>
+        <button type="submit" class="btn btn-crm"><i class="bi bi-send-check"></i> @(id > 0 ? "Save task" : "Assign task")</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script src="~/js/task.js" asp-append-version="true"></script>
+    <script>
+        const TASK_ID = @id;
+        const $f = $('#frmTask'), $emp = $f.find('[name=AssignedTo]'), $lead = $f.find('[name=LeadId]');
+        crm.picker($emp, '/Lookup/Employees');
+        crm.picker($lead, '/Lookup/Leads');
+
+        function typeToggle() {
+            const t = $f.find('[name=TaskType]:checked').val();
+            $('#visitBox').toggle(t === 'Client Visit');
+            $f.find('[name=VisitAddress]').prop('required', t === 'Client Visit');
+            $('#leadLbl').toggleClass('req', t === 'Lead Follow-up').text(t === 'Lead Follow-up' ? 'Lead' : 'Lead (optional)');
+        }
+        $f.on('change', '[name=TaskType]', typeToggle);
+
+        // Client visit: pre-fill address / contact from the lead when empty
+        function fillFromLead(leadId) {
+            if (!leadId) return;
+            $.getJSON('/Task/LeadContact', { leadId }).then(r => {
+                if (!r.success) return;
+                const d = r.data, set = (n, v) => { const $i = $f.find(`[name=${n}]`); if (!$i.val() && v) $i.val(v); };
+                set('VisitAddress', d.Address); set('VisitCity', d.City); set('ContactPerson', d.CustomerName); set('ContactMobile', d.Mobile);
+            });
+        }
+        $lead.on('select2:select', e => fillFromLead(e.params.data.id));
+
+        const pad = n => String(n).padStart(2, '0');
+        const isoLocal = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        $('#dueQuick').on('click', 'button', function () {
+            const d = new Date(); d.setDate(d.getDate() + Number($(this).data('add')));
+            d.setHours($(this).data('add') ? 11 : 18, 0, 0, 0);
+            $f.find('[name=DueDate]').val(isoLocal(d));
+        });
+
+        if (TASK_ID) {
+            $.getJSON('/Task/TaskGet', { id: TASK_ID }).then(r => {
+                if (!r.success) return crm.toast(r.message, false);
+                const d = r.data;
+                crm.populate($f, Object.assign({}, d, { AssignedTo: undefined, LeadId: undefined, TaskType: undefined }));
+                $f.find(`[name=TaskType][value="${d.TaskType}"]`).prop('checked', true);
+                crm.setPicked($emp, d.AssignedTo, d.EmployeeName);
+                if (d.LeadId) crm.setPicked($lead, d.LeadId, d.LeadText);
+                typeToggle();
+            });
+        } else {
+            const leadId = @leadId, empId = @employeeId;
+            if (leadId) { crm.setPicked($lead, leadId, @Json.Serialize((string)ViewBag.LeadText)); fillFromLead(leadId); }
+            if (empId) crm.setPicked($emp, empId, @Json.Serialize((string)ViewBag.EmployeeText));
+            const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(11, 0, 0, 0);
+            $f.find('[name=DueDate]').val(isoLocal(d));
+            typeToggle();
+        }
+
+        $f.on('submit', function (e) {
+            e.preventDefault();
+            const o = crm.formObj($f);
+            o.AssignedTo = $emp.val() || 0;
+            o.LeadId = $lead.val() || 0;
+            o.TaskType = $f.find('[name=TaskType]:checked').val() || '';
+            crm.save($f, '/Task/TaskSave', o, r => location.href = '/Task/Detail/' + r.id);
+        });
+    </script>
+}

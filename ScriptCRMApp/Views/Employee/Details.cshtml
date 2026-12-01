@@ -1,0 +1,248 @@
+@model ScriptCRMApp.Models.EmployeeModel?
+@{
+    ViewData["Title"] = Model == null ? "Employee Details" : Model.EmployeeName;
+    string D(string? v) => string.IsNullOrWhiteSpace(v) ? "—" : v;
+    string Dt(string? v) => DateTime.TryParse(v, out DateTime d) ? d.ToString("dd-MMM-yyyy") : "—";
+    string Mask(string? v, int keep) => string.IsNullOrWhiteSpace(v) ? "—" : (v.Length <= keep ? v : new string('•', v.Length - keep) + v[^keep..]);
+}
+<div class="page-head">
+    <div><h1>Employee Details</h1><div class="sub">Full profile of an employee</div></div>
+    <div style="min-width:320px;max-width:100%">
+        <select id="empPick" class="form-select"></select>
+    </div>
+</div>
+
+@if (Model == null)
+{
+    <div class="crm-card"><div class="empty"><i class="bi bi-person-vcard"></i>Search an employee above by name, code or mobile to see their details.</div></div>
+}
+else
+{
+    string initials = string.Concat(Model.EmployeeName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => char.ToUpper(s[0])));
+    string tenure = "";
+    if (DateTime.TryParse(Model.DateOfJoining, out DateTime doj))
+    {
+        DateTime end = DateTime.TryParse(Model.DateOfLeaving, out DateTime dol) ? dol : DateTime.Today;
+        int months = (end.Year - doj.Year) * 12 + end.Month - doj.Month - (end.Day < doj.Day ? 1 : 0);
+        if (months >= 0) tenure = (months / 12 > 0 ? $"{months / 12}y " : "") + $"{months % 12}m";
+    }
+    int age = DateTime.TryParse(Model.DOB, out DateTime dob) ? DateTime.Today.Year - dob.Year - (DateTime.Today.DayOfYear < dob.DayOfYear ? 1 : 0) : 0;
+
+    <div class="mb-2"><a href="/Employee/Index" class="small"><i class="bi bi-chevron-left"></i> Employee Master</a></div>
+    <div class="row g-3">
+        <div class="col-xl-3 col-lg-4">
+            <div class="crm-card mb-3">
+                <div class="bd text-center">
+                    @if (Model.PhotoUrl != "")
+                    {
+                        <a href="@Model.PhotoUrl" target="_blank" title="View photo"><img class="avatar lg mb-2" src="@Model.PhotoUrl" alt="@Model.EmployeeName" /></a>
+                    }
+                    else
+                    {
+                        <span class="avatar lg mb-2">@initials</span>
+                    }
+                    <h5 class="fw-bold mb-0">@Model.EmployeeName</h5>
+                    <div class="text-muted small">@Model.EmpCode @(string.IsNullOrEmpty(Model.DesignationName) ? "" : "· " + Model.DesignationName)</div>
+                    <div class="mt-2" id="statusBadge"></div>
+                    <div class="d-flex justify-content-center gap-2 mt-3">
+                        <a class="btn btn-ghost btn-sm" href="tel:@Model.Mobile" title="Call"><i class="bi bi-telephone"></i></a>
+                        <a class="btn btn-ghost btn-sm" href="https://wa.me/91@(Model.Mobile)" target="_blank" rel="noopener" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+                        @if (!string.IsNullOrEmpty(Model.Email))
+                        {
+                            <a class="btn btn-ghost btn-sm" href="mailto:@Model.Email" title="Email"><i class="bi bi-envelope"></i></a>
+                        }
+                        <button class="btn btn-ghost btn-sm" onclick="hr.openEmployeeForm(@Model.EmployeeId, () => location.reload())" title="Edit"><i class="bi bi-pencil"></i></button>
+                    </div>
+                </div>
+            </div>
+            <div class="crm-card">
+                <div class="hd">Contact</div>
+                <div class="bd pt-0">
+                    <dl class="prop-list mb-0">
+                        <dt>Mobile</dt><dd>@Model.Mobile @(string.IsNullOrEmpty(Model.AltMobile) ? "" : " / " + Model.AltMobile)</dd>
+                        <dt>Email</dt><dd>@D(Model.Email)</dd>
+                        <dt>Address</dt><dd>@D(string.Join(", ", new[] { Model.Address, Model.City, Model.State, Model.Pincode }.Where(s => !string.IsNullOrWhiteSpace(s))))</dd>
+                        <dt>Emergency contact</dt><dd>@D(string.Join(" · ", new[] { Model.EmergencyName, Model.EmergencyMobile }.Where(s => !string.IsNullOrWhiteSpace(s))))</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-9 col-lg-8">
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6 col-xl-3"><div class="crm-card kpi"><div class="ic st-new"><i class="bi bi-diagram-3"></i></div><div><div class="lbl">Department</div><div class="fw-bold">@D(Model.DepartmentName)</div></div></div></div>
+                <div class="col-sm-6 col-xl-3"><div class="crm-card kpi"><div class="ic st-app"><i class="bi bi-building"></i></div><div><div class="lbl">Unit</div><div class="fw-bold">@D(Model.UnitName)</div></div></div></div>
+                <div class="col-sm-6 col-xl-3"><div class="crm-card kpi"><div class="ic st-docs"><i class="bi bi-clock"></i></div><div><div class="lbl">Shift</div><div class="fw-bold">@D(Model.ShiftName)</div><div class="small text-muted">@Model.ShiftTiming</div></div></div></div>
+                <div class="col-sm-6 col-xl-3"><div class="crm-card kpi"><div class="ic st-approved"><i class="bi bi-calendar-check"></i></div><div><div class="lbl">Service</div><div class="fw-bold">@(tenure == "" ? "—" : tenure)</div><div class="small text-muted">since @Dt(Model.DateOfJoining)</div></div></div></div>
+            </div>
+
+            <ul class="nav nav-crm mb-3" role="tablist">
+                <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabProfile">Profile</button></li>
+                <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabTeam">Team <span class="text-muted">(@Model.Team.Count)</span></button></li>
+                <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabTasks">Tasks <span class="text-muted" id="taskCnt"></span></button></li>
+                <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabAttendance">Attendance</button></li>
+                <li class="nav-item"><button class="nav-link disabled" title="Coming in the leave stage">Leave</button></li>
+            </ul>
+
+            <div class="tab-content">
+                <div class="tab-pane fade show active" id="tabProfile">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="crm-card h-100">
+                                <div class="hd"><i class="bi bi-briefcase"></i> Job</div>
+                                <div class="bd pt-0">
+                                    <dl class="prop-list mb-0">
+                                        <dt>Designation</dt><dd>@D(Model.DesignationName)</dd>
+                                        <dt>Reporting to</dt>
+                                        <dd>@if (Model.ReportingTo > 0) { <a href="/Employee/Details/@Model.ReportingTo">@Model.ReportingToName</a> } else { <text>—</text> }</dd>
+                                        <dt>Employment type</dt><dd>@Model.EmploymentType</dd>
+                                        <dt>Date of joining</dt><dd>@Dt(Model.DateOfJoining)</dd>
+                                        <dt>Date of leaving</dt><dd>@Dt(Model.DateOfLeaving)</dd>
+                                        <dt>Shift timing / weekly off</dt><dd>@D(Model.ShiftTiming) / @D(Model.WeeklyOff.Replace(",", ", "))</dd>
+                                    </dl>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="crm-card h-100">
+                                <div class="hd"><i class="bi bi-person"></i> Personal</div>
+                                <div class="bd pt-0">
+                                    <dl class="prop-list mb-0">
+                                        <dt>Father / spouse name</dt><dd>@D(Model.FatherName)</dd>
+                                        <dt>Gender</dt><dd>@D(Model.Gender)</dd>
+                                        <dt>Date of birth</dt><dd>@Dt(Model.DOB) @(age > 0 ? $"({age} yrs)" : "")</dd>
+                                        <dt>Blood group</dt><dd>@D(Model.BloodGroup)</dd>
+                                        <dt>Marital status</dt><dd>@D(Model.MaritalStatus)</dd>
+                                    </dl>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="crm-card h-100">
+                                <div class="hd"><i class="bi bi-shield-check"></i> Statutory</div>
+                                <div class="bd pt-0">
+                                    <dl class="prop-list mb-0">
+                                        <dt>Aadhaar no</dt><dd>@Mask(Model.AadhaarNo, 4)</dd>
+                                        <dt>PAN</dt><dd>@D(Model.PanNo)</dd>
+                                        <dt>UAN (PF)</dt><dd>@D(Model.UanNo)</dd>
+                                        <dt>ESIC no</dt><dd>@D(Model.EsicNo)</dd>
+                                    </dl>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="crm-card h-100">
+                                <div class="hd"><i class="bi bi-bank"></i> Bank</div>
+                                <div class="bd pt-0">
+                                    <dl class="prop-list mb-0">
+                                        <dt>Bank name</dt><dd>@D(Model.BankName)</dd>
+                                        <dt>Account no</dt><dd>@Mask(Model.BankAccountNo, 4)</dd>
+                                        <dt>IFSC</dt><dd>@D(Model.IfscCode)</dd>
+                                    </dl>
+                                </div>
+                            </div>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(Model.Remarks))
+                        {
+                            <div class="col-12"><div class="crm-card"><div class="hd"><i class="bi bi-chat-left-text"></i> Remarks</div><div class="bd pt-0" style="white-space:pre-wrap">@Model.Remarks</div></div></div>
+                        }
+                        <div class="col-12 small text-muted">Record created on @Model.CreatedOn</div>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="tabTasks">
+                    <div class="crm-card">
+                        <div class="hd">Tasks assigned to @Model.EmployeeName
+                            <div class="ms-auto d-flex gap-2">
+                                <a class="btn btn-ghost btn-sm" href="/Task/Index?view=all&employeeId=@Model.EmployeeId"><i class="bi bi-list-check"></i> All in task list</a>
+                                @if (Model.Status == "Active")
+                                {
+                                    <button class="btn btn-crm btn-sm" onclick="task.assign({ employeeId: @Model.EmployeeId })"><i class="bi bi-person-check"></i> Assign task</button>
+                                }
+                            </div>
+                        </div>
+                        <div class="bd p-0"><div class="table-responsive"><table class="table table-sm mb-0" id="taskTable"></table></div></div>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="tabAttendance">
+                    <div class="crm-card">
+                        <div class="hd flex-wrap">Attendance
+                            <input type="month" class="form-control form-control-sm ms-2" id="attMonth" style="width:150px" />
+                            <div class="ms-auto d-flex gap-2">
+                                <a class="btn btn-ghost btn-sm" id="attRegister" href="#"><i class="bi bi-calendar3"></i> Month register</a>
+                                <button class="btn btn-crm btn-sm" onclick="crm.go('/Attendance/ManualPunchEntry?employeeId=@Model.EmployeeId')"><i class="bi bi-fingerprint"></i> Manual punch</button>
+                            </div>
+                        </div>
+                        <div class="bd">
+                            <div id="attCounters" class="mb-3"></div>
+                            <div class="table-responsive"><table class="table table-sm att-table mb-0" id="attTable"></table></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="tabTeam">
+                    <div class="crm-card"><div class="bd">
+                        @if (Model.Team.Count == 0)
+                        {
+                            <div class="empty"><i class="bi bi-people"></i>Nobody reports to @Model.EmployeeName.</div>
+                        }
+                        else
+                        {
+                            foreach (var t in Model.Team)
+                            {
+                                <div class="check-item"><a href="/Employee/Details/@t.Id"><i class="bi bi-person me-1"></i>@t.Text</a></div>
+                            }
+                        }
+                    </div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/task.js" asp-append-version="true"></script>
+    <script src="~/js/attendance.js" asp-append-version="true"></script>
+    <script>
+        const $pick = $('#empPick');
+        crm.picker($pick, '/Lookup/Employees', $(document.body), { all: true });
+        @if (Model != null)
+        {
+            <text>
+            crm.setPicked($pick, @Model.EmployeeId, @Json.Serialize(Model.EmployeeName + " (" + Model.EmpCode + ")"));
+            $('#statusBadge').html(hr.empStatus(@Json.Serialize(Model.Status)) + ' <span class="badge-stage st-verify">' + crm.esc(@Json.Serialize(Model.EmploymentType)) + '</span>');
+            task.miniTable('#taskTable', { employeeId: @Model.EmployeeId }, 'employee').then(rows => {
+                const open = rows.filter(t => t.Status === 'Open' || t.Status === 'In Progress').length;
+                $('#taskCnt').text(rows.length ? `(${open} open)` : '');
+            });
+            // ---------- attendance tab (loaded when first opened) ----------
+            const EMP_ID = @Model.EmployeeId, n0 = new Date();
+            $('#attMonth').val(`${n0.getFullYear()}-${String(n0.getMonth() + 1).padStart(2, '0')}`);
+            function loadAtt() {
+                const [y, m] = $('#attMonth').val().split('-').map(Number);
+                const from = att.iso(new Date(y, m - 1, 1)), to = att.iso(new Date(y, m, 0));
+                $('#attRegister').attr('href', `/Attendance/Monthly?month=${$('#attMonth').val()}`);
+                $.getJSON('/Attendance/InOutData', { fromDate: from, toDate: to, employeeId: EMP_ID }).then(r => {
+                    if (!r.success) return crm.toast(r.message, false);
+                    const rows = r.data.filter(a => a.Status !== '' && a.Status !== '-');
+                    const t = { P: 0, AB: 0, WO: 0, WOP: 0, PH: 0, HD: 0, OT: 0, MP: 0, Late: 0 };
+                    rows.forEach(a => { const s = a.Status === 'IN' ? 'P' : a.Status; if (s in t) t[s]++; if (a.OtMinutes) t.OT++; if (a.LateMinutes) t.Late++; });
+                    $('#attCounters').html(att.counters(['P', 'AB', 'WO', 'WOP', 'PH', 'HD', 'OT', 'MP', 'Late'], t));
+                    $('#attTable').html(rows.length ? `<thead><tr><th>Date</th><th>Status</th><th>In</th><th>Out</th><th>Work</th><th>Late</th><th>OT</th><th>Punches</th><th></th></tr></thead><tbody>${rows.slice().reverse().map(a => `
+                        <tr><td class="text-nowrap">${crm.esc(a.DateText)}${a.Holiday ? `<div class="small text-muted">${crm.esc(a.Holiday)}</div>` : ''}</td><td>${att.badge(a.Status)}</td>
+                            <td class="fw-semibold">${crm.esc(a.InTime)}</td><td class="fw-semibold">${crm.esc(a.OutTime)}</td><td>${att.hm(a.WorkMinutes)}</td>
+                            <td class="text-danger">${att.hm(a.LateMinutes)}</td><td class="text-primary">${att.hm(a.OtMinutes)}</td><td class="small text-muted">${crm.esc(a.PunchList)}</td>
+                            <td class="text-end">${a.Status === 'MP' ? `<button class="btn btn-sm btn-outline-danger text-nowrap" onclick="crm.go('/Attendance/ManualPunchEntry?employeeId=${EMP_ID}&date=${a.Date}&type=${a.MissingType}')">Add ${a.MissingType}</button>` : ''}</td></tr>`).join('')}</tbody>`
+                        : '<tbody><tr><td class="empty"><i class="bi bi-calendar-x"></i>No attendance for this month</td></tr></tbody>');
+                });
+            }
+            let attLoaded = false;
+            $('[data-bs-target="#tabAttendance"]').on('shown.bs.tab', () => { if (!attLoaded) { attLoaded = true; loadAtt(); } });
+            $('#attMonth').on('change', loadAtt);
+            if (location.hash && $(`[data-bs-target="${location.hash}"]`).length) bootstrap.Tab.getOrCreateInstance($(`[data-bs-target="${location.hash}"]`)[0]).show();
+            </text>
+        }
+        $pick.on('select2:select', e => location.href = '/Employee/Details/' + e.params.data.id);
+    </script>
+}

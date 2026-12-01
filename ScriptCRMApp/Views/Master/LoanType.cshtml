@@ -1,0 +1,27 @@
+@{
+    ViewData["Title"] = "Loan Types";
+}
+<div class="page-head">
+    <div><h1>Loan Types</h1><div class="sub">Loan products offered to customers</div></div>
+    <button class="btn btn-crm" onclick="edit(null)"><i class="bi bi-plus-lg"></i> Add loan type</button>
+</div>
+<div class="crm-card"><div class="bd">
+    <table id="grid" class="table table-sm w-100">
+        <thead><tr><th>Loan type</th><th class="text-end">Leads</th><th></th></tr></thead>
+    </table>
+</div></div>
+
+
+@section Scripts {
+    <script>
+        const dt = crm.grid('#grid', '/Master/LoanTypeGetData', [
+            { data: 'LoanTypeName', className: 'fw-semibold' },
+            { data: 'LeadCount', className: 'text-end' },
+            { data: null, orderable: false, className: 'text-end text-nowrap row-actions', render: () => `
+                <button class="btn btn-sm btn-ghost" onclick="edit(this)"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-sm btn-ghost text-danger" onclick="del(this)"><i class="bi bi-trash"></i></button>` }
+        ]);
+        function edit(el) { const r = el ? dt.row($(el).closest('tr')).data() : null; crm.go('/Master/LoanTypeEntry' + (r ? '/' + r.LoanTypeId : '')); }
+        function del(el) { const r = dt.row($(el).closest('tr')).data(); crm.confirmPost(`Delete ${r.LoanTypeName}?`, '/Master/LoanTypeDelete', { id: r.LoanTypeId }).then(() => dt.ajax.reload(null, false)); }
+    </script>
+}

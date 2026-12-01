@@ -1,0 +1,76 @@
+@{
+    ViewData["Title"] = "Approval / Rejection";
+}
+<div class="page-head">
+    <div>
+        <h1>Approval / Rejection</h1>
+        <div class="sub">Step 5 · record lender sanction or rejection for each logged file</div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3" id="kpis">
+    <div class="col-6 col-md"><div class="crm-card kpi"><div class="ic" style="background:#fef8f0;color:#b36b00"><i class="bi bi-hourglass-split"></i></div><div><div class="lbl">Awaiting decision</div><div class="val" id="kPending">–</div></div></div></div>
+    <div class="col-6 col-md"><div class="crm-card kpi"><div class="ic" style="background:#e5f8f6;color:#00866f"><i class="bi bi-check-circle"></i></div><div><div class="lbl">Approved</div><div class="val" id="kApproved">–</div></div></div></div>
+    <div class="col-6 col-md"><div class="crm-card kpi"><div class="ic" style="background:#fde8e9;color:#c93a3a"><i class="bi bi-x-circle"></i></div><div><div class="lbl">Rejected</div><div class="val" id="kRejected">–</div></div></div></div>
+    <div class="col-6 col-md"><div class="crm-card kpi"><div class="ic" style="background:#f0eafd;color:#6a3fc9"><i class="bi bi-percent"></i></div><div><div class="lbl">Approval rate</div><div class="val" id="kRate">–</div></div></div></div>
+    <div class="col-6 col-md"><div class="crm-card kpi"><div class="ic" style="background:#e5f5f8;color:#0091ae"><i class="bi bi-stopwatch"></i></div><div><div class="lbl">Avg. TAT (days)</div><div class="val" id="kTat">–</div></div></div></div>
+    <div class="col-6 col-md"><div class="crm-card kpi"><div class="ic" style="background:#d6f5e6;color:#0b7a3e"><i class="bi bi-cash-stack"></i></div><div><div class="lbl">Sanction value</div><div class="val" id="kValue">–</div></div></div></div>
+</div>
+
+<div class="stage-tabs" id="tabs">
+    <button class="active" data-s="Pending">Awaiting decision</button>
+    <button data-s="Approved">Approved</button>
+    <button data-s="Rejected">Rejected</button>
+    <button data-s="">All</button>
+</div>
+
+<div class="crm-card">
+    <div class="bd">
+        <table id="grid" class="table table-sm w-100">
+            <thead>
+                <tr><th>Customer</th><th>Lender</th><th>Ref no</th><th>Login date</th><th class="text-end">Applied</th><th>Ageing</th><th>Status</th>
+                    <th class="text-end">Sanctioned</th><th>ROI</th><th>Decision date</th><th></th></tr>
+            </thead>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let st = 'Pending';
+        function loadSummary() {
+            $.getJSON('/Approval/Summary').then(s => {
+                $('#kPending').text(s.Pending); $('#kApproved').text(s.Approved); $('#kRejected').text(s.Rejected);
+                $('#kRate').text(s.ApprovalRate + '%'); $('#kTat').text(s.AvgTat); $('#kValue').text(crm.short(s.SanctionValue));
+            });
+        }
+
+        const dt = crm.grid('#grid', '/Application/ApplicationGetData', [
+            { data: 'CustomerName', render: (d, t, r) => `<a class="fw-semibold" href="/Lead/Detail/${r.LeadId}#tabApps">${crm.esc(d)}</a><div class="small text-muted">${crm.esc(r.LeadNo)} · ${crm.esc(r.LoanTypeName)}</div>` },
+            { data: 'BankName', render: (d, t, r) => `${crm.esc(d)}<div class="small text-muted">${r.BankType}</div>` },
+            { data: 'ApplicationNo' },
+            { data: 'LoginDate', className: 'text-nowrap' },
+            { data: 'AppliedAmount', className: 'text-end amt', render: d => crm.money(d) },
+            { data: 'AgeingDays', render: d => `<span class="${d > 7 ? 'text-danger fw-semibold' : ''}">${d} d</span>` },
+            { data: 'Status', render: (d, t, r) => crm.status(d) + (r.RejectionReason ? `<div class="small text-danger">${crm.esc(r.RejectionReason)}</div>` : '') },
+            { data: 'SanctionAmount', className: 'text-end amt', render: d => d ? crm.money(d) : '—' },
+            { data: 'Roi', render: d => d ? d + '%' : '—' },
+            { data: 'DecisionDate', className: 'text-nowrap' },
+            {
+                data: null, orderable: false, className: 'text-end text-nowrap row-actions', render: (d, t, r) =>
+                    ['Logged', 'Under Process'].includes(r.Status) ? `
+                        <button class="btn btn-sm btn-success" onclick="decide(this,'Approved')"><i class="bi bi-check-lg"></i> Approve</button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="decide(this,'Rejected')"><i class="bi bi-x-lg"></i> Reject</button>`
+                    : r.Status === 'Approved' ? `
+                        <button class="btn btn-sm btn-ghost" title="Change decision" onclick="decide(this,'Approved')"><i class="bi bi-pencil"></i></button>
+                        <button class="btn btn-sm btn-crm" onclick="crm.openDisbursement({applicationId:${r.ApplicationId}}, reload)"><i class="bi bi-cash-coin"></i> Disburse</button>`
+                    : r.Status === 'Rejected' ? `<button class="btn btn-sm btn-ghost" title="Change decision" onclick="decide(this,'Rejected')"><i class="bi bi-pencil"></i></button>` : ''
+            }
+        ], { data: () => ({ status: st }) });
+
+        function decide(el, preset) { crm.openDecision(dt.row($(el).closest('tr')).data(), reload, preset); }
+        function reload() { dt.ajax.reload(null, false); loadSummary(); }
+        $('#tabs').on('click', 'button', function () { st = $(this).data('s'); $('#tabs button').removeClass('active'); $(this).addClass('active'); dt.ajax.reload(); });
+        loadSummary();
+    </script>
+}

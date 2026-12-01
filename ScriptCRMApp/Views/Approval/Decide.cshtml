@@ -1,0 +1,48 @@
+@{
+    long id = (long)ViewBag.Id;
+    string preset = ViewBag.Preset;
+    ViewData["Title"] = "Bank decision";
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="/Approval/Index" data-back="/Approval/Index"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi bi-check2-square me-2"></i>Bank decision</h1>
+        <div class="sub">Step 5 · record approval, rejection or progress from the lender</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card" id="frmDecision" autocomplete="off">
+    <div class="bd">
+        <input type="hidden" name="ApplicationId" value="@id" />
+        <div class="crm-card mb-3"><div class="bd py-2 small" id="dInfo"><span class="text-muted">Loading application…</span></div></div>
+        <div class="btn-group w-100 mb-3" role="group" style="max-width:720px">
+            <input type="radio" class="btn-check" name="Decision" id="dUP" value="Under Process"><label class="btn btn-outline-secondary" for="dUP"><i class="bi bi-hourglass-split"></i> Under process</label>
+            <input type="radio" class="btn-check" name="Decision" id="dAP" value="Approved"><label class="btn btn-outline-success" for="dAP"><i class="bi bi-check-circle"></i> Approved</label>
+            <input type="radio" class="btn-check" name="Decision" id="dRJ" value="Rejected"><label class="btn btn-outline-danger" for="dRJ"><i class="bi bi-x-circle"></i> Rejected</label>
+        </div>
+        <div class="row g-3 d-approve">
+            <div class="col-md-3"><label class="form-label req">Sanctioned amount (₹)</label><input type="number" min="0" class="form-control" name="SanctionAmount" /></div>
+            <div class="col-md-3"><label class="form-label req">ROI %</label><input type="number" min="0" max="50" step="0.01" class="form-control" name="Roi" /></div>
+            <div class="col-md-3"><label class="form-label">Tenure (months)</label><input type="number" min="0" max="480" class="form-control" name="TenureMonths" /></div>
+            <div class="col-md-3"><label class="form-label">Processing fee (₹)</label><input type="number" min="0" class="form-control" name="ProcessingFee" /></div>
+        </div>
+        <div class="row g-3 d-reject">
+            <div class="col-12"><label class="form-label req">Rejection reason</label>
+                <input class="form-control" name="RejectionReason" maxlength="500" list="rejReasons" />
+                <datalist id="rejReasons"><option>Low CIBIL score</option><option>Insufficient income / high FOIR</option><option>Negative profile / area</option><option>Document discrepancy</option><option>Property not approved</option><option>Employer not listed</option><option>Customer not reachable</option></datalist>
+            </div>
+        </div>
+        <div class="row g-3 mt-0">
+            <div class="col-md-3 d-date"><label class="form-label">Decision date</label><input type="date" class="form-control" name="DecisionDate" /></div>
+            <div class="col"><label class="form-label">Remarks</label><input class="form-control" name="Remarks" maxlength="500" /></div>
+        </div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="/Approval/Index" data-back="/Approval/Index">Cancel</a>
+        <button type="submit" class="btn btn-crm"><i class="bi bi-check-lg"></i> Save decision</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>crm.initDecision(@id, @Json.Serialize(preset));</script>
+}

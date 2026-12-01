@@ -1,0 +1,31 @@
+@{
+    long id = (long)ViewBag.Id;
+    ViewData["Title"] = id > 0 ? "Edit department" : "Add department";
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="/Hr/Department" data-back="/Hr/Department"><i class="bi bi-chevron-left"></i> Departments</a>
+        <h1><i class="bi bi-diagram-3 me-2"></i>@ViewData["Title"]</h1>
+        <div class="sub">Functional group employees belong to</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card narrow" id="frm" autocomplete="off">
+    <div class="bd row g-3">
+        <input type="hidden" name="DepartmentId" value="@id" />
+        <div class="col-12"><label class="form-label req">Department name</label><input class="form-control" name="DepartmentName" maxlength="100" required autofocus /></div>
+        <div class="col-12"><label class="form-label">Description</label><textarea class="form-control" name="Description" maxlength="250" rows="3"></textarea></div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="/Hr/Department" data-back="/Hr/Department">Cancel</a>
+        <button class="btn btn-crm" type="submit"><i class="bi bi-check-lg"></i> Save</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        const $f = $('#frm');
+        crm.populate($f, @Json.Serialize((object?)ViewBag.Data));
+        $f.on('submit', e => { e.preventDefault(); crm.save($f, '/Hr/DepartmentSave', crm.formObj($f), '/Hr/Department'); });
+    </script>
+}

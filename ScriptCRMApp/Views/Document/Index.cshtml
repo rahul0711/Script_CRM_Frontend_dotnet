@@ -1,0 +1,59 @@
+@{
+    ViewData["Title"] = "Document Collection";
+}
+<div class="page-head">
+    <div>
+        <h1>Document Collection</h1>
+        <div class="sub">Step 3 · collect, verify and track KYC &amp; income documents</div>
+    </div>
+    <button class="btn btn-crm" onclick="crm.openUpload(0, '', reload)"><i class="bi bi-cloud-arrow-up"></i> Upload document</button>
+</div>
+
+<div class="stage-tabs" id="tabs">
+    <button class="active" data-s="">All</button>
+    <button data-s="Received">Received (to verify)</button>
+    <button data-s="Verified">Verified</button>
+    <button data-s="Rejected">Rejected</button>
+    <button data-s="Pending">Pending</button>
+</div>
+
+<div class="crm-card">
+    <div class="bd">
+        <div class="grid-filters">
+            <select class="form-select form-select-sm" id="fType"></select>
+        </div>
+        <table id="grid" class="table table-sm w-100">
+            <thead>
+                <tr><th>Lead no</th><th>Customer</th><th>Document</th><th>File</th><th>Status</th><th>Remarks</th><th>Uploaded by</th><th>Uploaded on</th><th></th></tr>
+            </thead>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let st = '';
+        crm.fill('#fType', '/Lookup/DocTypes', 'All document types');
+
+        const dt = crm.grid('#grid', '/Document/DocumentGetData', [
+            { data: 'LeadNo', render: (d, t, r) => `<a href="/Lead/Detail/${r.LeadId}#tabDocs">${crm.esc(d)}</a>` },
+            { data: 'CustomerName', render: (d, t, r) => `<a class="fw-semibold" href="/Lead/Detail/${r.LeadId}#tabDocs">${crm.esc(d)}</a>` },
+            { data: 'DocTypeName', render: (d, t, r) => crm.esc(d) + (r.IsMandatory ? ' <span class="text-danger">*</span>' : '') },
+            { data: 'FileName', render: (d, t, r) => `<a href="/Document/Download/${r.DocumentId}" target="_blank"><i class="bi bi-file-earmark"></i> ${crm.esc(d)}</a>` },
+            { data: 'Status', render: d => crm.status(d) },
+            { data: 'Remarks', className: 'small' },
+            { data: 'UploadedByName' },
+            { data: 'UploadedOn', className: 'small text-nowrap' },
+            {
+                data: null, orderable: false, className: 'text-end text-nowrap row-actions', render: (d, t, r) => `
+                ${r.Status !== 'Verified' ? `<button class="btn btn-sm btn-ghost text-success" title="Verify" onclick="crm.docStatus(${r.DocumentId},'Verified',reload)"><i class="bi bi-check-lg"></i></button>` : ''}
+                ${r.Status !== 'Rejected' ? `<button class="btn btn-sm btn-ghost text-warning" title="Reject" onclick="crm.docStatus(${r.DocumentId},'Rejected',reload)"><i class="bi bi-x-lg"></i></button>` : ''}
+                <button class="btn btn-sm btn-ghost text-danger" title="Remove" onclick="crm.confirmPost('Remove this document?','/Document/DocumentDelete',{id:${r.DocumentId}}).then(reload)"><i class="bi bi-trash"></i></button>`
+            }
+        ], { data: () => ({ status: st, docTypeId: $('#fType').val() }) });
+
+        function reload() { dt.ajax.reload(null, false); }
+        $('#fType').on('change', () => dt.ajax.reload());
+        $('#tabs').on('click', 'button', function () { st = $(this).data('s'); $('#tabs button').removeClass('active'); $(this).addClass('active'); dt.ajax.reload(); });
+    </script>
+}

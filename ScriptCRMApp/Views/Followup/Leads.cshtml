@@ -1,0 +1,80 @@
+@{
+    ViewData["Title"] = "Lead-wise follow-ups";
+}
+<div class="page-head">
+    <div><h1>Lead-wise Follow-ups</h1><div class="sub">Every lead with its follow-up count, last result and next follow-up</div></div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-ghost" href="/Followup/Index"><i class="bi bi-list-check"></i> Follow-up list</a>
+        <button class="btn btn-crm" onclick="fu.schedule()"><i class="bi bi-plus-lg"></i> Schedule follow-up</button>
+    </div>
+</div>
+
+<div class="pill-tabs" id="tabs"></div>
+
+<div class="grid-filters">
+    <div class="picker-box"><select class="form-select form-select-sm" id="fEmp" data-placeholder="All employees"></select></div>
+    <button class="btn btn-sm btn-link" id="btnClear">Clear filters</button>
+    <span class="small text-muted ms-2" id="hint"></span>
+</div>
+
+<div id="cards"></div>
+
+@section Scripts {
+    <script src="~/js/followup.js" asp-append-version="true"></script>
+    <script>
+        const qs = new URLSearchParams(location.search);
+        let view = qs.get('view') || 'pending';
+        const TABS = [['pending', 'With pending follow-up'], ['overdue', 'Overdue'], ['none', 'Nothing scheduled'], ['never', 'Never followed up'], ['all', 'All leads']];
+        const HINT = { none: 'Open leads with no pending follow-up – schedule the next one so they are not forgotten.', never: 'Open leads that have not had a single follow-up yet.' };
+        const esc = crm.esc;
+
+        const $emp = $('#fEmp');
+        crm.picker($emp, '/Lookup/Employees', null, { all: true });
+
+        function loadTabs() {
+            $.getJSON('/Followup/LeadSummaryCounts', { employeeId: $emp.val() || 0 }).then(c => {
+                $('#tabs').html(TABS.map(([k, l]) => `<button data-v="${k}" class="${crm.tone(k)} ${k === view ? 'active' : ''}">${l}<span class="cnt ${(k === 'overdue' || k === 'none' || k === 'never') && c[k] ? 'fw-bold' : ''}">${c[k] || 0}</span></button>`).join(''));
+            });
+        }
+        $('#tabs').on('click', 'button', function () {
+            view = $(this).data('v');
+            $('#tabs button').removeClass('active'); $(this).addClass('active');
+            cards.reload();
+        });
+
+        function card(r) {
+            return `<div class="rec-card ${r.NextOverdue ? 'late' : ''}">
+                <div class="rc-bd">
+                    <div class="rc-hd"><a class="rc-title" href="/Followup/Lead/${r.LeadId}">${esc(r.CustomerName)}</a>${crm.stage(r.Stage)}</div>
+                    <div class="rc-sub">${esc(r.LeadNo)}${r.OwnerName ? ' · owner ' + esc(r.OwnerName) : ''}</div>
+                    <div class="rc-contact">${crm.contactLinks(r.Mobile)}</div>
+                    <div class="rc-meta">
+                        <div>Follow-ups: <b>${r.Total}</b> <span class="small">(${r.Done} done · ${r.Pending} pending${r.Overdue ? ` · <span class="due-late">${r.Overdue} overdue</span>` : ''})</span></div>
+                        <div>Last: ${r.LastDate ? `<b>${esc(r.LastDate)}</b> ${fu.outcome(r.LastOutcome)}` : '<b>—</b>'}</div>
+                        <div>Next: ${r.NextDate ? `${fu.when(r.NextDate, r.NextOverdue)} <span class="small">· ${esc(r.NextType)}</span>` : '<b class="text-danger">Not scheduled</b>'}</div>
+                    </div>
+                    <div class="rc-chips">
+                        ${r.NextEmployee ? `<span class="rc-chip"><i class="bi bi-person-fill"></i> ${esc(r.NextEmployee)}</span>` : ''}
+                        <span class="rc-chip light">${crm.pri(r.Priority)}</span>
+                    </div>
+                </div>
+                <div class="rc-ft">
+                    <a class="btn btn-sm btn-outline-info" href="/Lead/Detail/${r.LeadId}" title="Lead record"><i class="bi bi-person-vcard"></i></a>
+                    <a class="btn btn-sm btn-outline-primary" href="/Followup/Lead/${r.LeadId}"><i class="bi bi-clock-history"></i> Follow-ups</a>
+                    ${r.NextId ? `<button class="btn btn-sm btn-outline-success" onclick="fu.complete(${r.NextId})" title="Record result of next follow-up"><i class="bi bi-check2-circle"></i> Done</button>` : ''}
+                    <button class="btn btn-sm btn-outline-warning" onclick="fu.schedule(${r.LeadId})" title="Schedule follow-up"><i class="bi bi-calendar-plus"></i></button>
+                </div>
+            </div>`;
+        }
+
+        const cards = crm.cardGrid({
+            el: '#cards', url: '/Followup/LeadSummaryData', card, placeholder: 'Search name, mobile, lead no…', empty: 'No leads in this list', emptyIcon: 'bi-people',
+            data: () => ({ view, employeeId: $emp.val() || 0 }),
+            onLoad: () => $('#hint').html(HINT[view] ? '<i class="bi bi-info-circle"></i> ' + HINT[view] : '')
+        });
+
+        $emp.on('change', () => { cards.reload(); loadTabs(); });
+        $('#btnClear').on('click', () => { $emp.val(null).trigger('change'); cards.setSearch(''); });
+        loadTabs();
+    </script>
+}

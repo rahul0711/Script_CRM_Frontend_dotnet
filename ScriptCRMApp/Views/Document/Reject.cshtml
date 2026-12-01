@@ -1,0 +1,35 @@
+@model Dictionary<string, object?>
+@{
+    ViewData["Title"] = "Reject document";
+    long docId = Convert.ToInt64(Model["DocumentId"]);
+    long leadId = Convert.ToInt64(Model["LeadId"]);
+    string backTo = "/Lead/Detail/" + leadId;
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="@backTo" data-back="@backTo"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi bi-x-circle me-2 text-danger"></i>Reject document</h1>
+        <div class="sub"><i class="bi bi-person-vcard me-1"></i>@Model["LeadText"]</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card narrow" id="frmReject" autocomplete="off">
+    <div class="bd">
+        <dl class="prop-list mb-3">
+            <dt>Document</dt><dd>@Model["DocTypeName"] @(string.IsNullOrEmpty(Model["FileName"]?.ToString()) ? "" : "· " + Model["FileName"])</dd>
+            <dt>Current status</dt><dd>@Model["Status"]</dd>
+        </dl>
+        <label class="form-label req">Reason for rejecting</label>
+        <input class="form-control" name="remarks" maxlength="500" required autofocus list="docRejReasons" />
+        <datalist id="docRejReasons"><option>Image not clear / unreadable</option><option>Document expired</option><option>Name mismatch</option><option>Incomplete pages</option><option>Wrong document uploaded</option></datalist>
+        <div class="form-text">The customer will need to provide this document again.</div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="@backTo" data-back="@backTo">Cancel</a>
+        <button type="submit" class="btn btn-danger">Reject document</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>crm.initDocReject(@docId, @leadId);</script>
+}

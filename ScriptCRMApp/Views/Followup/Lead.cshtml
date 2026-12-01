@@ -1,0 +1,104 @@
+@model Dictionary<string, object?>
+@{
+    string S(string k) => Model[k]?.ToString() ?? "";
+    long leadId = Convert.ToInt64(Model["LeadId"]);
+    ViewData["Title"] = "Follow-ups · " + S("CustomerName");
+    string initials = string.Concat(S("CustomerName").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => char.ToUpper(s[0])));
+    decimal amount = Convert.ToDecimal(Model["RequiredAmount"] ?? 0m);
+}
+<div class="mb-2"><a class="back-link" href="/Followup/Leads" data-back="/Followup/Leads"><i class="bi bi-chevron-left"></i> Lead-wise follow-ups</a></div>
+
+<div class="page-head">
+    <div class="d-flex align-items-center gap-3">
+        @if (S("PhotoUrl") != "")
+        {
+            <img class="avatar lg" src="@S("PhotoUrl")" alt="@S("CustomerName")" />
+        }
+        else
+        {
+            <span class="avatar lg">@initials</span>
+        }
+        <div>
+            <h1 class="mb-0">@S("CustomerName")</h1>
+            <div class="sub">
+                <a href="/Lead/Detail/@leadId">@S("LeadNo")</a> · <a href="tel:@S("Mobile")">@S("Mobile")</a>
+                @if (S("AltMobile") != "") { <text> / @S("AltMobile")</text> }
+                @if (S("City") != "") { <text> · @S("City")</text> }
+                · <span id="stageBadge"></span> <span id="priBadge"></span>
+            </div>
+        </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-ghost" href="tel:@S("Mobile")" title="Call"><i class="bi bi-telephone"></i></a>
+        <a class="btn btn-ghost" href="https://wa.me/91@(S("Mobile"))" target="_blank" rel="noopener" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+        <a class="btn btn-ghost" href="/Lead/Detail/@leadId"><i class="bi bi-person-vcard"></i> Lead record</a>
+        <button class="btn btn-ghost" onclick="task.assign({ leadId: @leadId })"><i class="bi bi-person-check"></i> Assign task</button>
+        <button class="btn btn-crm" onclick="fu.schedule(@leadId)"><i class="bi bi-plus-lg"></i> Schedule follow-up</button>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="crm-card mb-3">
+            <div class="bd p-0 d-flex">
+                <div class="fu-stat flex-fill"><div class="v" id="cTotal">0</div><div class="l">Total</div></div>
+                <div class="fu-stat flex-fill"><div class="v text-success" id="cDone">0</div><div class="l">Done</div></div>
+                <div class="fu-stat flex-fill"><div class="v" id="cPending">0</div><div class="l">Pending</div></div>
+                <div class="fu-stat flex-fill"><div class="v text-danger" id="cOverdue">0</div><div class="l">Overdue</div></div>
+            </div>
+        </div>
+        <div class="crm-card mb-3">
+            <div class="hd"><i class="bi bi-alarm"></i> Next follow-up</div>
+            <div class="bd" id="nextBox"></div>
+        </div>
+        <div class="crm-card">
+            <div class="hd">About this lead</div>
+            <div class="bd pt-0">
+                <dl class="prop-list mb-0">
+                    <dt>Loan</dt><dd>@(S("LoanTypeName") == "" ? "—" : S("LoanTypeName")) · ₹@amount.ToString("N0")</dd>
+                    <dt>Lead owner</dt><dd>@(S("OwnerName") == "" ? "—" : S("OwnerName"))</dd>
+                    <dt>Email</dt><dd>@(S("Email") == "" ? "—" : S("Email"))</dd>
+                    <dt>Last result</dt><dd id="lastBox">—</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="crm-card">
+            <div class="hd"><i class="bi bi-clock-history"></i> Follow-up history <span class="small text-muted fw-normal ms-2">pending first, then latest</span></div>
+            <div class="bd" id="history"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/task.js" asp-append-version="true"></script>
+    <script src="~/js/followup.js" asp-append-version="true"></script>
+    <script>
+        const LEAD_ID = @leadId;
+        $('#stageBadge').html(crm.stage(@Json.Serialize(S("Stage"))));
+        $('#priBadge').html(crm.pri(@Json.Serialize(S("Priority"))));
+
+        fu.timeline('#history', LEAD_ID).then(rows => {
+            const pending = rows.filter(f => f.Status === 'Pending'), done = rows.filter(f => f.Status === 'Done');
+            $('#cTotal').text(rows.length); $('#cDone').text(done.length); $('#cPending').text(pending.length);
+            $('#cOverdue').text(pending.filter(f => f.IsOverdue).length);
+
+            const n = pending[0];   // rows come earliest-pending first
+            $('#nextBox').html(n ? `
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>${fu.type(n.FollowUpType)}<div class="fs-6 fw-semibold mt-1">${fu.when(n.FollowUpDate, n.IsOverdue)}</div>
+                        <div class="small text-muted">${n.EmployeeName ? crm.esc(n.EmployeeName) : 'Not assigned'}</div>
+                        ${n.Purpose ? `<div class="small mt-1">${crm.esc(n.Purpose)}</div>` : ''}</div>
+                    ${n.IsOverdue ? crm.status('Overdue') : ''}
+                </div>
+                <button class="btn btn-crm btn-sm w-100 mt-3" onclick="fu.complete(${n.FollowUpId})"><i class="bi bi-check2-circle"></i> Record result</button>`
+                : `<div class="text-muted small mb-2">Nothing scheduled for this lead.</div>
+                   <button class="btn btn-crm btn-sm w-100" onclick="fu.schedule(LEAD_ID)"><i class="bi bi-plus-lg"></i> Schedule follow-up</button>`);
+
+            const l = done[0];      // history is latest first
+            if (l) $('#lastBox').html(`${fu.outcome(l.Outcome)} <span class="small text-muted">${crm.esc(l.DoneOn)}</span>`);
+        });
+    </script>
+}

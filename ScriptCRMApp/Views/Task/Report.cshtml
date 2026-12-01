@@ -1,0 +1,120 @@
+@using ScriptCRMApp.Models
+@{
+    ViewData["Title"] = "Task Report";
+}
+<div class="page-head">
+    <div><h1>Task Report</h1><div class="sub">Task-wise performance by employee and task type · based on tasks <b>due</b> in the selected period</div></div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-ghost" href="/Task/Index"><i class="bi bi-list-check"></i> Task list</a>
+        <a class="btn btn-crm" id="btnCsv" href="#"><i class="bi bi-filetype-csv"></i> Download task register</a>
+    </div>
+</div>
+
+<div class="crm-card mb-3"><div class="bd py-2">
+    <div class="grid-filters mb-0">
+        <select class="form-select form-select-sm" id="fPeriod">
+            <option value="thisMonth">This month</option><option value="lastMonth">Last month</option><option value="thisWeek">This week</option>
+            <option value="today">Today</option><option value="last30">Last 30 days</option><option value="custom">Custom…</option>
+        </select>
+        <input type="date" class="form-control form-control-sm" id="fFrom" title="Due from" />
+        <input type="date" class="form-control form-control-sm" id="fTo" title="Due to" />
+        <select class="form-select form-select-sm" id="fDept"></select>
+        <select class="form-select form-select-sm" id="fEmp" style="min-width:220px" data-placeholder="All employees"></select>
+        <select class="form-select form-select-sm" id="fType"><option value="">All task types</option>@foreach (string t in TaskLists.Types){<option>@t</option>}</select>
+    </div>
+</div></div>
+
+<div class="row g-3 mb-3" id="kpis"></div>
+
+<div class="crm-card mb-3">
+    <div class="hd"><i class="bi bi-person-lines-fill"></i> Employee-wise</div>
+    <div class="bd p-0"><div class="table-responsive"><table class="table table-sm mb-0 align-middle" id="tblEmp"></table></div></div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="crm-card h-100">
+            <div class="hd"><i class="bi bi-list-task"></i> Task type-wise</div>
+            <div class="bd p-0"><div class="table-responsive"><table class="table table-sm mb-0 align-middle" id="tblType"></table></div></div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="crm-card h-100">
+            <div class="hd"><i class="bi bi-geo-alt"></i> Client visit outcomes</div>
+            <div class="bd" id="outcomes"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/task.js" asp-append-version="true"></script>
+    <script>
+        const pad = n => String(n).padStart(2, '0');
+        const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        function setPeriod(p) {
+            const t = new Date(); let f = new Date(t), to = new Date(t);
+            if (p === 'thisMonth') { f = new Date(t.getFullYear(), t.getMonth(), 1); to = new Date(t.getFullYear(), t.getMonth() + 1, 0); }
+            else if (p === 'lastMonth') { f = new Date(t.getFullYear(), t.getMonth() - 1, 1); to = new Date(t.getFullYear(), t.getMonth(), 0); }
+            else if (p === 'thisWeek') { const dow = (t.getDay() + 6) % 7; f.setDate(t.getDate() - dow); to = new Date(f); to.setDate(f.getDate() + 6); }
+            else if (p === 'last30') { f.setDate(t.getDate() - 29); }
+            else if (p === 'custom') return;
+            $('#fFrom').val(ymd(f)); $('#fTo').val(ymd(to));
+        }
+
+        const $emp = $('#fEmp');
+        crm.picker($emp, '/Lookup/Employees', null, { all: true });
+        crm.fill('#fDept', '/Lookup/Departments', 'All departments');
+
+        const filters = () => ({ fromDate: $('#fFrom').val(), toDate: $('#fTo').val(), employeeId: $emp.val() || 0, departmentId: $('#fDept').val() || 0, taskType: $('#fType').val() });
+        const pct = (v, warnBelow) => `<div class="d-flex align-items-center gap-2"><div class="bar ${v < warnBelow ? 'warn' : ''} flex-grow-1"><span style="width:${Math.min(100, v)}%"></span></div><span class="small fw-semibold" style="width:42px">${v}%</span></div>`;
+        const num = (v, cls) => v ? `<span class="${cls || ''}">${v}</span>` : '<span class="text-muted">0</span>';
+        const kpi = (lbl, val, ic, cls, sub) => `<div class="col-6 col-md-4 col-xl"><div class="crm-card kpi ${cls}"><div class="ic"><i class="bi ${ic}"></i></div><div><div class="lbl">${lbl}</div><div class="val">${val}</div>${sub ? `<div class="small text-muted">${sub}</div>` : ''}</div></div></div>`;
+
+        function head() {
+            return `<thead><tr><th class="text-end">Assigned</th><th class="text-end">Open</th><th class="text-end">In progress</th><th class="text-end">Completed</th>
+                    <th class="text-end">Cancelled</th><th class="text-end">Overdue</th><th style="min-width:150px">Completion</th><th style="min-width:150px">On time</th><th class="text-end">Avg hrs</th></tr></thead>`;
+        }
+        function cells(r) {
+            return `<td class="text-end fw-semibold">${r.Total}</td><td class="text-end">${num(r.Open)}</td><td class="text-end">${num(r.InProgress)}</td>
+                    <td class="text-end">${num(r.Completed, 'text-success fw-semibold')}</td><td class="text-end">${num(r.Cancelled)}</td>
+                    <td class="text-end">${num(r.Overdue, 'text-danger fw-bold')}</td><td>${pct(r.CompletionPct, 60)}</td><td>${r.Completed ? pct(r.OnTimePct, 70) : '<span class="text-muted small">—</span>'}</td>
+                    <td class="text-end">${r.Completed ? r.AvgHours : '—'}</td>`;
+        }
+
+        function load() {
+            const f = filters();
+            $('#btnCsv').attr('href', '/Task/ExportCsv?' + $.param(Object.assign({ view: 'all' }, f)));
+            $.getJSON('/Task/ReportData', f).then(r => {
+                const s = r.summary;
+                $('#kpis').html(
+                    kpi('Tasks assigned', s.Total, 'bi-list-check', 't-indigo') +
+                    kpi('Completed', s.Completed, 'bi-check2-circle', 't-green', s.CompletionPct + '% completion') +
+                    kpi('Pending', s.Pending, 'bi-hourglass-split', 't-amber') +
+                    kpi('Overdue', s.Overdue, 'bi-alarm', 't-red') +
+                    kpi('On-time', s.OnTimePct + '%', 'bi-stopwatch', 't-purple', s.Completed ? 'avg ' + s.AvgHours + ' hrs to close' : ''));
+
+                const q = 'fromDate=' + encodeURIComponent(f.fromDate) + '&toDate=' + encodeURIComponent(f.toDate);
+                $('#tblEmp').html(r.byEmployee.length
+                    ? head().replace('<thead><tr>', '<thead><tr><th>Employee</th>') + '<tbody>' + r.byEmployee.map(x => `<tr>
+                        <td><a href="/Task/Index?view=all&employeeId=${x.Key}" class="fw-semibold">${crm.esc(x.Name)}</a><div class="small text-muted">${crm.esc(x.Sub)}</div></td>${cells(x)}</tr>`).join('') + '</tbody>'
+                    : '<tbody><tr><td class="empty"><i class="bi bi-person-lines-fill"></i>No tasks due in this period</td></tr></tbody>');
+
+                $('#tblType').html(r.byType.length
+                    ? head().replace('<thead><tr>', '<thead><tr><th>Task type</th>') + '<tbody>' + r.byType.map(x => `<tr><td>${task.type(x.Name)}</td>${cells(x)}</tr>`).join('') + '</tbody>'
+                    : '<tbody><tr><td class="empty"><i class="bi bi-list-task"></i>No tasks due in this period</td></tr></tbody>');
+
+                const tot = r.outcomes.reduce((a, x) => a + x.Count, 0);
+                $('#outcomes').html(tot ? r.outcomes.map(o => `<div class="mb-2"><div class="d-flex justify-content-between small"><span>${crm.esc(o.Outcome)}</span><b>${o.Count}</b></div>
+                        <div class="bar"><span style="width:${Math.round(o.Count / tot * 100)}%"></span></div></div>`).join('') + `<div class="small text-muted mt-2">${tot} completed visit(s)</div>`
+                    : '<div class="empty"><i class="bi bi-geo-alt"></i>No completed client visits in this period</div>');
+            });
+        }
+
+        $('#fPeriod').on('change', function () { setPeriod(this.value); load(); });
+        $('#fFrom, #fTo').on('change', () => { $('#fPeriod').val('custom'); load(); });
+        $('#fDept, #fType').on('change', load);
+        $emp.on('change', load);
+        setPeriod('thisMonth');
+        load();
+    </script>
+}

@@ -1,0 +1,141 @@
+@using ScriptCRMApp.Models
+@model FollowupRow
+@{
+    ViewData["Title"] = "Record follow-up result";
+    string backTo = "/Followup/Lead/" + Model.LeadId;
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="@backTo" data-back="@backTo"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi bi-check2-circle me-2"></i>@ViewData["Title"]</h1>
+        <div class="sub">What happened on this follow-up, and when to follow up next</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card" id="frmDone" autocomplete="off">
+    <div class="bd">
+        <input type="hidden" name="followUpId" value="@Model.FollowUpId" />
+
+        <div class="fu-item pending @(Model.IsOverdue ? "late" : "") mb-3">
+            <div class="flex-grow-1">
+                <div class="d-flex justify-content-between flex-wrap gap-2">
+                    <span><a href="/Followup/Lead/@Model.LeadId" class="fw-semibold">@Model.CustomerName</a> <span class="text-muted small">@Model.LeadNo</span></span>
+                    <span><a class="btn btn-sm btn-ghost" href="tel:@Model.Mobile"><i class="bi bi-telephone"></i> @Model.Mobile</a>
+                          <a class="btn btn-sm btn-ghost" href="https://wa.me/91@(Model.Mobile)" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i></a></span>
+                </div>
+                <div class="small mt-1"><span id="typeBadge"></span> · <span class="@(Model.IsOverdue ? "due-late" : "")">@Model.FollowUpDate @(Model.IsOverdue ? "(overdue)" : "")</span>
+                    · @(Model.EmployeeName == "" ? "Not assigned" : Model.EmployeeName)</div>
+                @if (Model.Purpose != "") { <div class="small mt-1"><i class="bi bi-flag text-muted"></i> @Model.Purpose</div> }
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <input type="radio" class="btn-check" name="action" id="acDone" value="Done" checked>
+            <label class="btn btn-sm btn-outline-success" for="acDone"><i class="bi bi-check-circle"></i> Follow-up done</label>
+            <input type="radio" class="btn-check" name="action" id="acCancel" value="Cancelled">
+            <label class="btn btn-sm btn-outline-danger" for="acCancel"><i class="bi bi-x-circle"></i> Cancel follow-up</label>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-12" id="outBox">
+                <label class="form-label req">Outcome</label>
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach (string o in FollowupLists.Outcomes)
+                    {
+                        string oid = "oc" + new string(o.Where(char.IsLetter).ToArray());
+                        <input type="radio" class="btn-check" name="outcome" id="@oid" value="@o">
+                        <label class="btn btn-sm btn-outline-secondary" for="@oid">@o</label>
+                    }
+                </div>
+            </div>
+            <div class="col-12">
+                <label class="form-label req" id="remLbl">What was discussed</label>
+                <textarea class="form-control" name="remarks" rows="3" maxlength="1000" required placeholder="Customer response, documents promised, offer discussed…"></textarea>
+            </div>
+            <div class="col-12" id="closeBox" style="display:none">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="closeLead" id="closeLead">
+                    <label class="form-check-label" for="closeLead">Close this lead as <b>Lost</b> (cancels its other pending follow-ups)</label>
+                </div>
+            </div>
+        </div>
+
+        <div id="nextWrap">
+            <div class="form-section">Next follow-up</div>
+            <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" name="scheduleNext" id="scheduleNext" checked>
+                <label class="form-check-label" for="scheduleNext">Schedule the next follow-up</label>
+            </div>
+            <div class="row g-3" id="nextBox">
+                <div class="col-12">
+                    <div class="btn-group flex-wrap" role="group">
+                        @foreach (string t in FollowupLists.Types)
+                        {
+                            <input type="radio" class="btn-check" name="nextType" id="nt@(t)" value="@t" @(t == Model.FollowUpType ? "checked" : "")>
+                            <label class="btn btn-outline-secondary btn-sm" for="nt@(t)">@t</label>
+                        }
+                    </div>
+                </div>
+                <div class="col-md-5"><label class="form-label req">Date &amp; time</label><input type="datetime-local" class="form-control" name="nextDate" /></div>
+                <div class="col-md-7 d-flex align-items-end gap-1 flex-wrap" id="quick">
+                    <button type="button" class="btn btn-ghost btn-sm" data-hours="2">In 2 hours</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-days="1" data-hour="11">Tomorrow</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-days="2" data-hour="11">In 2 days</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-days="7" data-hour="11">Next week</button>
+                </div>
+                <div class="col-md-6"><label class="form-label">Assign to employee</label><select class="form-select" name="nextAssignedTo" data-placeholder="Not assigned"></select></div>
+                <div class="col-md-6"><label class="form-label">Purpose</label><input class="form-control" name="nextPurpose" maxlength="300" /></div>
+            </div>
+        </div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="@backTo" data-back="@backTo">Back</a>
+        <button type="submit" class="btn btn-crm"><i class="bi bi-check-lg"></i> <span id="saveLbl">Save result</span></button>
+    </div>
+</form>
+
+@section Scripts {
+    <script src="~/js/followup.js" asp-append-version="true"></script>
+    <script>
+        const F = { leadId: @Model.LeadId, assignedTo: @Model.AssignedTo, employee: @Json.Serialize(Model.EmployeeName), type: @Json.Serialize(Model.FollowUpType) };
+        const CLOSING = @Json.Serialize(FollowupLists.ClosingOutcomes), CAN_CLOSE = ['Not Interested', 'Wrong Number'];
+        $('#typeBadge').html(fu.type(F.type));
+
+        const $f = $('#frmDone'), $emp = $f.find('[name=nextAssignedTo]'), $next = $('#scheduleNext');
+        crm.picker($emp, '/Lookup/Employees');
+        if (F.assignedTo) crm.setPicked($emp, F.assignedTo, F.employee);   // same employee by default
+        fu.quickDates($('#quick'), $f.find('[name=nextDate]'));
+        const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(11, 0, 0, 0);
+        $f.find('[name=nextDate]').val(fu.isoLocal(d));
+
+        let nextTouched = false;
+        $next.on('change', () => { nextTouched = true; refresh(); });
+
+        function refresh() {
+            const done = $f.find('[name=action]:checked').val() === 'Done';
+            const out = $f.find('[name=outcome]:checked').val() || '';
+            $('#outBox').toggle(done);
+            $('#remLbl').text(done ? 'What was discussed' : 'Reason for cancelling');
+            const canClose = done && CAN_CLOSE.includes(out);
+            $('#closeBox').toggle(canClose);
+            if (!canClose) $('#closeLead').prop('checked', false);
+            const closing = $('#closeLead').is(':checked');
+            // closing outcomes usually need no next follow-up (user can still switch it on)
+            if (!nextTouched) $next.prop('checked', !(done && CLOSING.includes(out)));
+            $('#nextWrap').toggle(!closing);
+            $('#nextBox').toggle($next.is(':checked') && !closing);
+            $f.find('[name=nextDate]').prop('required', $next.is(':checked') && !closing);
+            $('#saveLbl').text(closing ? 'Save & close lead' : done ? 'Save result' : 'Cancel follow-up');
+        }
+        $f.on('change', '[name=action], [name=outcome], #closeLead', refresh);
+        refresh();
+
+        $f.on('submit', function (e) {
+            e.preventDefault();
+            const o = crm.formObj($f);
+            o.nextAssignedTo = $emp.val() || 0;
+            if (!o.scheduleNext) { delete o.nextDate; delete o.nextType; }
+            crm.save($f, '/Followup/FollowupComplete', o, r => crm.back('/Followup/Lead/' + r.id));
+        });
+    </script>
+}

@@ -1,0 +1,35 @@
+@{
+    long leadId = (long)ViewBag.LeadId;
+    string leadText = ViewBag.LeadText;
+    int docTypeId = (int)ViewBag.DocTypeId;
+    ViewData["Title"] = "Upload document";
+    string backTo = leadId > 0 ? "/Lead/Detail/" + leadId : "/Document/Index";
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="@backTo" data-back="@backTo"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi bi-cloud-arrow-up me-2"></i>Upload document</h1>
+        <div class="sub">Step 3 · collect KYC, income and property documents</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card narrow" id="frmUpload" enctype="multipart/form-data" autocomplete="off">
+    <div class="bd">
+        <div class="mb-3 lead-pick"><label class="form-label req">Lead</label><select class="form-select" name="leadId"></select></div>
+        <div class="mb-3 lead-fixed fw-semibold"></div>
+        <div class="row g-3">
+            <div class="col-md-7"><label class="form-label req">Document type</label><select class="form-select" name="docTypeId" data-lookup="/Lookup/DocTypes"></select></div>
+            <div class="col-md-5"><label class="form-label">Status</label><select class="form-select" name="status"><option>Received</option><option>Verified</option><option>Pending</option></select></div>
+            <div class="col-12"><label class="form-label req">File</label><input type="file" class="form-control" name="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" required /><div class="form-text">PDF, image, Word or Excel · max 10 MB</div></div>
+            <div class="col-12"><label class="form-label">Remarks</label><input class="form-control" name="remarks" maxlength="500" /></div>
+        </div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="@backTo" data-back="@backTo">Cancel</a>
+        <button type="submit" class="btn btn-crm"><i class="bi bi-cloud-arrow-up"></i> Upload</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>crm.initUpload(@leadId, @Json.Serialize(leadText), @docTypeId);</script>
+}

@@ -1,0 +1,30 @@
+@{
+    long id = (long)ViewBag.Id;
+    string stage = ViewBag.Stage;
+    ViewData["Title"] = (stage == "Rejected" ? "Mark rejected" : "Close as lost");
+    string backTo = "/Lead/Detail/" + id;
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="@backTo" data-back="@backTo"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi @(stage == "Rejected" ? "bi-slash-circle" : "bi-x-octagon") me-2 text-danger"></i>Move lead to @stage</h1>
+        <div class="sub"><i class="bi bi-person-vcard me-1"></i>@ViewBag.LeadText</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card narrow" id="frmReason" autocomplete="off">
+    <div class="bd">
+        <label class="form-label req">Reason</label>
+        <textarea class="form-control" name="reason" rows="4" maxlength="500" required autofocus
+                  placeholder="@(stage == "Rejected" ? "e.g. Rejected by all lenders – low CIBIL" : "e.g. Customer took loan from another DSA")"></textarea>
+        <div class="form-text">The reason is saved on the lead's activity timeline.</div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="@backTo" data-back="@backTo">Cancel</a>
+        <button type="submit" class="btn btn-danger">Confirm – move to @stage</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>crm.initClose(@id, @Json.Serialize(stage));</script>
+}

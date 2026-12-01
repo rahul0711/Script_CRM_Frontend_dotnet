@@ -1,0 +1,70 @@
+@{
+    ViewData["Title"] = "Loan Disbursement";
+}
+<div class="page-head">
+    <div>
+        <h1>Loan Disbursement</h1>
+        <div class="sub">Step 6 · record disbursals and track commission from lenders</div>
+    </div>
+    <button class="btn btn-crm" onclick="crm.openDisbursement({}, reload)"><i class="bi bi-cash-coin"></i> Record disbursement</button>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md"><div class="crm-card kpi"><div class="ic" style="background:#d6f5e6;color:#0b7a3e"><i class="bi bi-cash-stack"></i></div><div><div class="lbl">Total disbursed</div><div class="val" id="kTotal">–</div></div></div></div>
+    <div class="col-6 col-md"><div class="crm-card kpi"><div class="ic" style="background:#e5f5f8;color:#0091ae"><i class="bi bi-calendar-check"></i></div><div><div class="lbl">This month</div><div class="val" id="kMonth">–</div></div></div></div>
+    <div class="col-6 col-md"><div class="crm-card kpi"><div class="ic" style="background:#eaf0f6;color:#425b76"><i class="bi bi-receipt"></i></div><div><div class="lbl">Disbursals</div><div class="val" id="kCount">–</div></div></div></div>
+    <div class="col-6 col-md"><div class="crm-card kpi"><div class="ic" style="background:#e5f8f6;color:#00866f"><i class="bi bi-wallet2"></i></div><div><div class="lbl">Commission received</div><div class="val" id="kRecv">–</div></div></div></div>
+    <div class="col-6 col-md"><div class="crm-card kpi"><div class="ic" style="background:#fff1ee;color:#e8613f"><i class="bi bi-hourglass"></i></div><div><div class="lbl">Commission pending</div><div class="val" id="kPend">–</div></div></div></div>
+</div>
+
+<div class="crm-card">
+    <div class="bd">
+        <div class="grid-filters">
+            <select class="form-select form-select-sm" id="fBank"></select>
+            <select class="form-select form-select-sm" id="fComm"><option value="">All commission</option><option>Pending</option><option>Received</option></select>
+            <input type="date" class="form-control form-control-sm" id="fFrom" title="From" />
+            <input type="date" class="form-control form-control-sm" id="fTo" title="To" />
+        </div>
+        <table id="grid" class="table table-sm w-100">
+            <thead>
+                <tr><th>Date</th><th>Customer</th><th>Lender</th><th class="text-end">Sanctioned</th><th class="text-end">Disbursed</th><th>Type</th>
+                    <th>Loan A/c</th><th>UTR</th><th class="text-end">EMI</th><th class="text-end">Commission</th><th>Status</th><th></th></tr>
+            </thead>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        crm.fill('#fBank', '/Lookup/Banks', 'All banks / NBFCs');
+        function loadSummary() {
+            $.getJSON('/Disbursement/Summary').then(s => {
+                $('#kTotal').text(crm.short(s.Disbursed)); $('#kMonth').text(crm.short(s.ThisMonth)); $('#kCount').text(s.Count);
+                $('#kRecv').text(crm.short(s.CommissionReceived)); $('#kPend').text(crm.short(s.CommissionPending));
+            });
+        }
+
+        const dt = crm.grid('#grid', '/Disbursement/DisbursementGetData', [
+            { data: 'DisbursementDate', className: 'text-nowrap' },
+            { data: 'CustomerName', render: (d, t, r) => `<a class="fw-semibold" href="/Lead/Detail/${r.LeadId}#tabDisb">${crm.esc(d)}</a><div class="small text-muted">${crm.esc(r.LeadNo)} · ${crm.esc(r.LoanTypeName)}</div>` },
+            { data: 'BankName' },
+            { data: 'SanctionAmount', className: 'text-end amt', render: d => crm.money(d) },
+            { data: 'DisbursedAmount', className: 'text-end amt fw-semibold', render: d => crm.money(d) },
+            { data: 'DisbursementType', render: d => crm.status(d) },
+            { data: 'LoanAccountNo' },
+            { data: 'UtrNo' },
+            { data: 'EmiAmount', className: 'text-end amt', render: d => d ? crm.money(d) : '—' },
+            { data: 'CommissionAmount', className: 'text-end amt', render: (d, t, r) => crm.money(d) + `<div class="small text-muted">${r.CommissionPct}%</div>` },
+            { data: 'CommissionStatus', render: d => crm.status(d) },
+            {
+                data: null, orderable: false, className: 'text-end text-nowrap row-actions', render: (d, t, r) => `
+                ${r.CommissionStatus === 'Pending' ? `<button class="btn btn-sm btn-ghost text-success" title="Mark commission received" onclick="crm.confirmPost('Mark commission as received?','/Disbursement/CommissionReceived',{id:${r.DisbursementId}}).then(reload)"><i class="bi bi-wallet2"></i></button>` : ''}
+                <button class="btn btn-sm btn-ghost" title="Edit" onclick="crm.openDisbursement({disbursementId:${r.DisbursementId}}, reload)"><i class="bi bi-pencil"></i></button>`
+            }
+        ], { data: () => ({ bankId: $('#fBank').val(), commissionStatus: $('#fComm').val(), fromDate: $('#fFrom').val(), toDate: $('#fTo').val() }) });
+
+        function reload() { dt.ajax.reload(null, false); loadSummary(); }
+        $('#fBank, #fComm, #fFrom, #fTo').on('change', () => dt.ajax.reload());
+        loadSummary();
+    </script>
+}

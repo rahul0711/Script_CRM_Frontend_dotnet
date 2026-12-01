@@ -1,0 +1,879 @@
+{
+  "info": {
+    "name": "ScriptCRM Employee API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Employee mobile-app API: login, my tasks (accept / complete / cancel), my lead follow-ups (done / cancel / next / reschedule) and self attendance (punch in/out).\n\n1. Set `baseUrl` (Collection \u2192 Variables).\n2. Run **Auth \u2192 Login** \u2013 the token is saved to `{{token}}` automatically.\n3. Run any other request. Run **Tasks \u2192 My tasks** / **Follow-ups \u2192 My follow-ups** to fill `{{taskId}}` / `{{followUpId}}`.\n\nFull documentation: Employee_API.md"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5140"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "taskId",
+      "value": "1"
+    },
+    {
+      "key": "employeeId",
+      "value": ""
+    },
+    {
+      "key": "followUpId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "login"
+              ]
+            },
+            "description": "Username/password set by HR on the employee record. Saves accessToken into {{token}}. Errors: 400 missing fields, 401 wrong credentials, 403 inactive account, 429 too many attempts.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"your-username\",\n  \"password\": \"your-password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('login ok', () => pm.expect(r.success).to.eql(true));",
+                  "if (r.accessToken) {",
+                  "  pm.collectionVariables.set('token', r.accessToken);",
+                  "  pm.collectionVariables.set('employeeId', r.employee.EmployeeId);",
+                  "  console.log('Token saved for', r.employee.EmployeeName);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "me"
+              ]
+            },
+            "description": "Returns the logged-in employee. 401 = token expired \u2192 login again."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tasks",
+      "item": [
+        {
+          "name": "My tasks",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/tasks?view=pending&page=1&pageSize=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "view",
+                  "value": "pending",
+                  "description": "all | pending | open | progress | overdue | today | completed | cancelled",
+                  "disabled": false
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20",
+                  "description": "1-100",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "Tasks assigned to me. Saves the first TaskId into {{taskId}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.length) { pm.collectionVariables.set('taskId', r.data[0].TaskId); console.log('taskId =', r.data[0].TaskId); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My tasks - search & filter",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/tasks?view=all&type=Client Visit&q=&fromDate=2026-12-01&toDate=2026-12-31",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "view",
+                  "value": "all",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "type",
+                  "value": "Client Visit",
+                  "description": "Client Visit | Lead Follow-up | Call | Meeting | Document Collection | Other",
+                  "disabled": false
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "description": "search text",
+                  "disabled": false
+                },
+                {
+                  "key": "fromDate",
+                  "value": "2026-12-01",
+                  "description": "due from yyyy-MM-dd",
+                  "disabled": false
+                },
+                {
+                  "key": "toDate",
+                  "value": "2026-12-31",
+                  "description": "due to yyyy-MM-dd",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "All filters together."
+          }
+        },
+        {
+          "name": "Task counts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/tasks/counts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "tasks",
+                "counts"
+              ]
+            },
+            "description": "Counts for tab badges."
+          }
+        },
+        {
+          "name": "Task details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "Task + history + allowed actions (canAccept, canComplete, canCancel, needsVisitDetails, visitOutcomes). 404 if not mine."
+          }
+        },
+        {
+          "name": "Accept task",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/tasks/{{taskId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "tasks",
+                "{{taskId}}",
+                "accept"
+              ]
+            },
+            "description": "Open \u2192 In Progress. Body optional. 409 if already accepted / closed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"remarks\": \"On my way\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Complete task",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "Remarks required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Completed\",\n  \"remarks\": \"Called the customer, documents will be sent tomorrow.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Complete Client Visit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "Client Visit only: outcome (Interested | Documents Collected | Follow-up Required | Not Interested | Customer Not Available | Converted) and checkIn required; checkOut optional. Times not in the future.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Completed\",\n  \"remarks\": \"Met customer, collected documents.\",\n  \"outcome\": \"Documents Collected\",\n  \"checkIn\": \"2026-12-08T10:45\",\n  \"checkOut\": \"2026-12-08T11:30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Cancel task",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "Reason required. Completed/Cancelled tasks can only be reopened by HR.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Cancelled\",\n  \"remarks\": \"Customer not reachable.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Follow-ups",
+      "item": [
+        {
+          "name": "My follow-ups",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/followups?view=pending&page=1&pageSize=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "followups"
+              ],
+              "query": [
+                {
+                  "key": "view",
+                  "value": "pending",
+                  "description": "all | today | overdue | upcoming | pending | done | cancelled"
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": ""
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20",
+                  "description": "1-100"
+                }
+              ]
+            },
+            "description": "Follow-ups assigned to me. Saves the first FollowUpId into {{followUpId}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.data && r.data.length) { pm.collectionVariables.set('followUpId', r.data[0].FollowUpId); console.log('followUpId =', r.data[0].FollowUpId); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My follow-ups - search & filter",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/followups?view=all&type=Call&q=&leadId=&fromDate=2026-12-01&toDate=2026-12-31",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "followups"
+              ],
+              "query": [
+                {
+                  "key": "view",
+                  "value": "all",
+                  "description": ""
+                },
+                {
+                  "key": "type",
+                  "value": "Call",
+                  "description": "Call | WhatsApp | Meeting | Visit | Email | SMS"
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "description": "lead no / customer / mobile / purpose"
+                },
+                {
+                  "key": "leadId",
+                  "value": "",
+                  "description": ""
+                },
+                {
+                  "key": "fromDate",
+                  "value": "2026-12-01",
+                  "description": ""
+                },
+                {
+                  "key": "toDate",
+                  "value": "2026-12-31",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "All filters."
+          }
+        },
+        {
+          "name": "Follow-up counts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/followups/counts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "followups",
+                "counts"
+              ]
+            },
+            "description": "Tab badges."
+          }
+        },
+        {
+          "name": "Follow-up details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/followups/{{followUpId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "followups",
+                "{{followUpId}}"
+              ]
+            },
+            "description": "Follow-up + lead contact + previous follow-ups of the lead + allowed actions."
+          }
+        },
+        {
+          "name": "Done + next follow-up",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/followups/{{followUpId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "followups",
+                "{{followUpId}}",
+                "complete"
+              ]
+            },
+            "description": "Marks done and books the next follow-up (assigned to me). next.date must be in the future.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"Done\",\n  \"outcome\": \"Call Back Later\",\n  \"remarks\": \"Customer busy, asked to call tomorrow afternoon.\",\n  \"next\": {\n    \"date\": \"2026-12-03T15:00\",\n    \"type\": \"Call\",\n    \"purpose\": \"Discuss loan amount\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Done - interested",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/followups/{{followUpId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "followups",
+                "{{followUpId}}",
+                "complete"
+              ]
+            },
+            "description": "Interested / Documents Pending moves a New Lead to Verification.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"Done\",\n  \"outcome\": \"Interested\",\n  \"remarks\": \"Wants 2 lakh business loan, will share documents.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Done - not interested, close lead",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/followups/{{followUpId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "followups",
+                "{{followUpId}}",
+                "complete"
+              ]
+            },
+            "description": "Closes the lead as Lost and cancels its other pending follow-ups. Only with Not Interested / Wrong Number.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"Done\",\n  \"outcome\": \"Not Interested\",\n  \"remarks\": \"Already took a loan elsewhere.\",\n  \"closeLead\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Cancel follow-up",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/followups/{{followUpId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "followups",
+                "{{followUpId}}",
+                "complete"
+              ]
+            },
+            "description": "Reason required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"Cancelled\",\n  \"remarks\": \"Duplicate follow-up.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Reschedule",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/followups/{{followUpId}}/reschedule",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "followups",
+                "{{followUpId}}",
+                "reschedule"
+              ]
+            },
+            "description": "Pending only. Optional: type, purpose, reason.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2026-12-04T11:00\",\n  \"reason\": \"Customer travelling till Thursday\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Attendance",
+      "item": [
+        {
+          "name": "Today",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/attendance/today",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "attendance",
+                "today"
+              ]
+            },
+            "description": "Today's punches, status, shift, isWeeklyOff, holiday and nextPunch (In/Out)."
+          }
+        },
+        {
+          "name": "Punch In",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/attendance/punch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "attendance",
+                "punch"
+              ]
+            },
+            "description": "Server time is used. 409 if the next punch is not In.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"In\",\n  \"remarks\": \"Reached office\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Punch Out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/attendance/punch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "attendance",
+                "punch"
+              ]
+            },
+            "description": "409 if not punched in.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"Out\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Punch (auto In/Out)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/attendance/punch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "attendance",
+                "punch"
+              ]
+            },
+            "description": "Empty body: server decides In or Out.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Month register",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/employee/attendance/month?month=2026-11",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "employee",
+                "attendance",
+                "month"
+              ],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "2026-11",
+                  "description": "yyyy-MM, optional",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "Day-wise status (P, AB, WO, WOP, PH, HD, MP, IN) + totals."
+          }
+        }
+      ]
+    }
+  ]
+}

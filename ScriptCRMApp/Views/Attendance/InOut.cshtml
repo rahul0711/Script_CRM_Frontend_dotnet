@@ -1,0 +1,83 @@
+@{
+    ViewData["Title"] = "In-Out report";
+}
+<div class="page-head">
+    <div><h1>InOut Report</h1><div class="sub">Day-wise first In, last Out, working hours, late coming, early going and overtime</div></div>
+    <a class="btn btn-ghost" id="btnCsv" href="#"><i class="bi bi-filetype-csv"></i> Export</a>
+</div>
+
+<div class="crm-card mb-3">
+    <div class="bd">
+        <div class="grid-filters mb-2">
+            <input type="date" class="form-control form-control-sm" id="fFrom" title="From" />
+            <input type="date" class="form-control form-control-sm" id="fTo" title="To" />
+            <div class="picker-box"><select class="form-select form-select-sm" id="fEmp" data-placeholder="All employees"></select></div>
+            <select class="form-select form-select-sm" id="fDept"></select>
+        </div>
+        <div id="counters"></div>
+    </div>
+</div>
+
+<div class="pill-tabs" id="tabs"></div>
+
+<div class="crm-card">
+    <div class="bd">
+        <table class="table table-sm att-table w-100" id="tbl">
+            <thead><tr><th>Date</th><th>Employee</th><th>Status</th><th>In</th><th>Out</th><th>Work hrs</th><th>Late</th><th>Early</th><th>OT</th><th>All punches</th></tr></thead>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/attendance.js" asp-append-version="true"></script>
+    <script>
+        const esc = crm.esc;
+        $('#fFrom').val(att.daysAgo(6)); $('#fTo').val(att.today());
+        const f = att.filterBar({ emp: '#fEmp', dept: '#fDept' });
+        const TABS = [['all', 'All', 't-slate'], ['present', 'Present', 't-green'], ['absent', 'Absent', 't-red'], ['late', 'Late coming', 't-amber'],
+                      ['early', 'Early going', 't-purple'], ['ot', 'Overtime', 't-indigo'], ['mp', 'Miss punch', 't-teal']];
+        const KEEP = {
+            all: a => a.Status !== '-' && a.Status !== '', present: a => ['P', 'HD', 'WOP', 'IN'].includes(a.Status), absent: a => a.Status === 'AB',
+            late: a => a.LateMinutes > 0, early: a => a.EarlyMinutes > 0, ot: a => a.OtMinutes > 0, mp: a => a.Status === 'MP'
+        };
+        let view = 'all', ROWS = [];
+
+        const table = new DataTable('#tbl', {
+            data: [], pageLength: 50, lengthMenu: [25, 50, 100, 500], scrollX: true, autoWidth: false, order: [],
+            language: { search: '', searchPlaceholder: 'Search…', emptyTable: 'No records' },
+            columns: [
+                { data: 'DateText', className: 'text-nowrap', render: (d, t, r) => t === 'sort' ? r.Date : esc(d) + (r.Holiday ? `<div class="small text-muted">${esc(r.Holiday)}</div>` : '') },
+                { data: 'EmployeeName', render: (d, t, r) => t !== 'display' ? d : `<a href="/Employee/Details/${r.EmployeeId}">${esc(d)}</a><div class="small text-muted">${esc(r.EmpCode)} · ${esc(r.Department)}</div>` },
+                { data: 'Status', render: d => att.badge(d) },
+                { data: 'InTime', className: 'fw-semibold text-nowrap', render: (d, t, r) => esc(d) + (r.LateMinutes ? ' <i class="bi bi-alarm text-danger" title="Late"></i>' : '') },
+                { data: 'OutTime', className: 'fw-semibold text-nowrap' },
+                { data: 'WorkMinutes', render: (d, t) => t === 'display' ? att.hm(d) : d },
+                { data: 'LateMinutes', className: 'text-danger', render: (d, t) => t === 'display' ? att.hm(d) : d },
+                { data: 'EarlyMinutes', className: 'text-warning-emphasis', render: (d, t) => t === 'display' ? att.hm(d) : d },
+                { data: 'OtMinutes', className: 'text-primary', render: (d, t) => t === 'display' ? att.hm(d) : d },
+                { data: 'PunchList', className: 'small text-muted', orderable: false }
+            ]
+        });
+
+        function tabs() {
+            const c = Object.fromEntries(TABS.map(([k]) => [k, ROWS.filter(KEEP[k]).length]));
+            $('#tabs').html(TABS.map(([k, l, tone]) => `<button data-v="${k}" class="${tone} ${k === view ? 'active' : ''}">${l}<span class="cnt">${c[k]}</span></button>`).join(''));
+        }
+        function show() { table.clear().rows.add(ROWS.filter(KEEP[view])).draw(); tabs(); }
+        $('#tabs').on('click', 'button', function () { view = $(this).data('v'); show(); });
+
+        function load() {
+            $.getJSON('/Attendance/InOutData', Object.assign({ fromDate: $('#fFrom').val(), toDate: $('#fTo').val() }, f())).then(r => {
+                if (!r.success) { crm.toast(r.message, false); return; }
+                ROWS = r.data.filter(KEEP.all);
+                const t = { P: 0, AB: 0, WO: 0, WOP: 0, PH: 0, HD: 0, MP: 0, OT: 0, Late: 0 };
+                ROWS.forEach(a => { const s = a.Status === 'IN' ? 'P' : a.Status; if (s in t) t[s]++; if (a.OtMinutes) t.OT++; if (a.LateMinutes) t.Late++; });
+                $('#counters').html(att.counters(['P', 'AB', 'WO', 'WOP', 'PH', 'HD', 'OT', 'MP', 'Late'], t));
+                show();
+            });
+        }
+        $('#fFrom, #fTo, #fEmp, #fDept').on('change', load);
+        $('#btnCsv').on('click', function () { this.href = '/Attendance/InOutCsv?' + $.param(Object.assign({ fromDate: $('#fFrom').val(), toDate: $('#fTo').val(), status: view }, f())); });
+        load();
+    </script>
+}

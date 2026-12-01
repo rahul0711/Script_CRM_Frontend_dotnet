@@ -1,0 +1,201 @@
+@{
+    ViewData["Title"] = "Dashboard";
+}
+<div class="page-head">
+    <div>
+        <h1>Dashboard</h1>
+        <div class="sub">Loan pipeline at a glance · @DateTime.Today.ToString("dddd, dd MMM yyyy")</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-ghost" href="/Lead/Board"><i class="bi bi-kanban"></i> Open board</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-3" id="kpis">
+    @foreach (var k in new[] {
+        ("LeadsThisMonth","New leads (this month)","bi-person-plus","t-sky", false),
+        ("OpenLeads","Open leads","bi-funnel","t-indigo", false),
+        ("PipelineValue","Open pipeline value","bi-graph-up-arrow","t-purple", true),
+        ("PendingDecisions","Awaiting bank decision","bi-hourglass-split","t-amber", false),
+        ("DisbursedThisMonth","Disbursed (this month)","bi-cash-stack","t-green", true),
+        ("CommissionPending","Commission receivable","bi-wallet2","t-red", true) })
+    {
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="crm-card kpi kpi-stack @k.Item4">
+                <div class="lbl">@k.Item2</div>
+                <div class="ic"><i class="bi @k.Item3"></i></div>
+                <div class="val" data-k="@k.Item1" data-money="@(k.Item5 ? "1" : "0")">–</div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Follow-ups: tiles + list -->
+<div class="mb-3">
+    <h2 class="h6 fw-bold mb-2">Follow Ups</h2>
+    <div class="fu-tiles mb-3" id="fuTiles">
+        @foreach (var t in new[] {
+            ("today", "Today's Follow Ups", "g-today", "bi-calendar-check-fill", "due today"),
+            ("expired", "Expired", "g-expired", "bi-exclamation-octagon-fill", "past date, not done"),
+            ("d3", "3 Days", "g-d3", "bi-hourglass-split", "next 3 days"),
+            ("d7", "7 Days", "g-d7", "bi-calendar-week-fill", "next 7 days"),
+            ("d10", "10 Days", "g-d10", "bi-calendar-range-fill", "next 10 days") })
+        {
+            <button class="fu-tile @t.Item3" data-v="@t.Item1" title="Show these follow-ups">
+                <span class="txt"><span class="v" data-c="@t.Item1">–</span><span class="l">@t.Item2</span><span class="s">@t.Item5</span></span>
+                <span class="ic"><i class="bi @t.Item4"></i></span>
+            </button>
+        }
+    </div>
+    <div class="crm-card">
+        <div class="fu-list-hd"><span id="fuListTitle">Follow Ups - Next 10 Days</span><a href="/Followup/Index" id="fuViewAll">View All</a></div>
+        <div class="table-responsive"><table class="table table-sm mb-0 att-table" id="fuTable"></table></div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-7">
+        <div class="crm-card h-100">
+            <div class="hd"><i class="bi bi-funnel"></i> Pipeline funnel <span class="ms-auto small text-muted fw-normal">Conversion: <b id="convRate">0</b>%</span></div>
+            <div class="bd" id="funnel"></div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="crm-card h-100">
+            <div class="hd"><i class="bi bi-bar-chart"></i> Disbursement trend (6 months)</div>
+            <div class="bd"><div class="chart-box" style="height:230px"><canvas id="chTrend"></canvas></div></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="crm-card h-100">
+            <div class="hd"><i class="bi bi-alarm"></i> Follow-ups due <a class="ms-auto small fw-normal" href="/Followup/Index?view=today">View all</a></div>
+            <div class="bd p-0" id="followUps"></div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="crm-card h-100">
+            <div class="hd"><i class="bi bi-bank"></i> Lender decisions</div>
+            <div class="bd"><div class="chart-box" style="height:240px"><canvas id="chBanks"></canvas></div></div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="crm-card h-100">
+            <div class="hd"><i class="bi bi-activity"></i> Recent activity</div>
+            <div class="bd p-0" id="recent" style="max-height:330px;overflow:auto"></div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="crm-card h-100">
+            <div class="hd"><i class="bi bi-signpost-split"></i> Lead sources</div>
+            <div class="bd"><div class="chart-box" style="height:240px"><canvas id="chSources"></canvas></div></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="~/js/followup.js" asp-append-version="true"></script>
+    <script>
+        const stageColors = { 'New Lead': '#0091ae', 'Verification': '#516f90', 'Documents': '#e48900', 'Bank Application': '#6a3fc9', 'Approved': '#00bda5', 'Disbursed': '#0b7a3e', 'Rejected': '#f2545b', 'Lost': '#99acc2' };
+        const actIcon = { Note: 'bi-sticky', Call: 'bi-telephone', Email: 'bi-envelope', Meeting: 'bi-people', Task: 'bi-check2-square', Stage: 'bi-signpost', System: 'bi-gear' };
+        Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
+        Chart.defaults.color = '#516f90';
+
+        // ---------- follow-up tiles + list ----------
+        const FU_TITLE = { next10: 'Follow Ups - Next 10 Days', today: "Today's Follow Ups", expired: 'Expired Follow Ups (overdue)', d3: 'Follow Ups - Next 3 Days', d7: 'Follow Ups - Next 7 Days', d10: 'Follow Ups - Next 10 Days (from tomorrow)' };
+        const FU_LINK = { today: 'today', expired: 'overdue', d3: 'upcoming', d7: 'upcoming', d10: 'upcoming', next10: 'pending' };
+        let fuView = 'next10';
+        function daysLeft(n) {
+            if (n < 0) return `<span class="att-code t-red">${-n} day${n === -1 ? '' : 's'} ago</span>`;
+            if (n === 0) return '<span class="att-code t-purple">Today</span>';
+            return `<span class="att-code ${n <= 3 ? 't-amber' : n <= 7 ? 't-indigo' : 't-green'}">${n} day${n === 1 ? '' : 's'}</span>`;
+        }
+        function loadFollowups() {
+            $.getJSON('/Followup/Upcoming', { view: fuView }).then(r => {
+                Object.entries(r.counts).forEach(([k, v]) => $(`[data-c="${k}"]`).text(v));
+                $('#fuTiles .fu-tile').removeClass('active').filter(`[data-v="${fuView}"]`).addClass('active');
+                $('#fuListTitle').text(FU_TITLE[fuView]);
+                $('#fuViewAll').attr('href', '/Followup/Index?view=' + FU_LINK[fuView]);
+                $('#fuTable').html(`<thead><tr><th>Date</th><th>Customer</th><th>Type</th><th>Notes</th><th>Lead Status</th><th>Assigned To</th><th>Days Left</th><th class="text-end">Actions</th></tr></thead><tbody>${r.rows.length ? r.rows.map(f => `
+                    <tr><td class="text-nowrap ${f.IsOverdue ? 'due-late' : ''}">${crm.esc(f.FollowUpDate)}</td>
+                        <td><a href="/Followup/Lead/${f.LeadId}" class="fw-semibold">${crm.esc(f.CustomerName)}</a><div class="small text-muted"><a href="tel:${crm.esc(f.Mobile)}">${crm.esc(f.Mobile)}</a></div></td>
+                        <td>${fu.type(f.FollowUpType)}</td>
+                        <td class="small" style="max-width:260px">${crm.esc(f.Purpose) || '<span class="text-muted">—</span>'}</td>
+                        <td>${crm.stage(f.Stage)}</td>
+                        <td>${f.EmployeeName ? crm.esc(f.EmployeeName) : '<span class="text-muted">Not assigned</span>'}</td>
+                        <td>${daysLeft(f.DaysLeft)}</td>
+                        <td class="text-end text-nowrap">
+                            <button class="btn btn-sm btn-outline-success" onclick="fu.complete(${f.FollowUpId})" title="Record result"><i class="bi bi-check2-circle"></i></button>
+                            <button class="btn btn-sm btn-outline-warning" onclick="fu.reschedule(${f.FollowUpId})" title="Reschedule"><i class="bi bi-calendar-event"></i></button>
+                            <a class="btn btn-sm btn-outline-info" href="https://wa.me/91${crm.esc(f.Mobile)}" target="_blank" rel="noopener" title="WhatsApp"><i class="bi bi-whatsapp"></i></a></td></tr>`).join('')
+                    : '<tr><td colspan="8" class="text-center text-muted py-3">No follow ups found.</td></tr>'}</tbody>`);
+            });
+        }
+        $('#fuTiles').on('click', '.fu-tile', function () { const v = $(this).data('v'); fuView = fuView === v ? 'next10' : v; loadFollowups(); });
+        loadFollowups();
+
+        $.getJSON('/Dashboard/DashboardData').then(d => {
+            $('[data-k]').each(function () {
+                const v = d.kpi[$(this).data('k')];
+                $(this).text($(this).data('money') == 1 ? crm.short(v) : v);
+            });
+            $('#convRate').text(d.kpi.ConversionRate);
+
+            // Funnel
+            const max = Math.max(1, ...d.funnel.map(f => f.Count));
+            $('#funnel').html(d.funnel.map(f => `
+                <a class="d-flex align-items-center gap-2 mb-2 text-decoration-none text-reset" href="/Lead/Index?stage=${encodeURIComponent(f.Stage)}">
+                    <div style="width:130px" class="small fw-semibold text-truncate">${crm.esc(f.Stage)}</div>
+                    <div class="flex-grow-1" style="background:#f5f8fa;border-radius:3px;height:26px">
+                        <div style="width:${Math.max(f.Count ? 3 : 0, f.Count / max * 100)}%;background:${stageColors[f.Stage]};height:100%;border-radius:3px"></div>
+                    </div>
+                    <div style="width:44px" class="text-end fw-bold">${f.Count}</div>
+                    <div style="width:90px" class="text-end small text-muted amt">${crm.short(f.Amount)}</div>
+                </a>`).join(''));
+
+            // charts fill a fixed-height box so they stay a sensible size on phones
+            Chart.defaults.maintainAspectRatio = false;
+            new Chart('chTrend', {
+                type: 'bar',
+                data: { labels: d.trend.map(t => t.Month), datasets: [{ label: 'Disbursed', data: d.trend.map(t => t.Amount), backgroundColor: '#00bda5', borderRadius: 4 }] },
+                options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => crm.money(c.raw) + ' · ' + d.trend[c.dataIndex].Count + ' loans' } } },
+                           scales: { y: { ticks: { callback: v => crm.short(v) }, grid: { color: '#eaf0f6' } }, x: { grid: { display: false } } } }
+            });
+
+            new Chart('chBanks', {
+                type: 'bar',
+                data: {
+                    labels: d.banks.map(b => b.BankName),
+                    datasets: [
+                        { label: 'Approved', data: d.banks.map(b => b.Approved), backgroundColor: '#00bda5' },
+                        { label: 'Pending', data: d.banks.map(b => b.Pending), backgroundColor: '#f5c26b' },
+                        { label: 'Rejected', data: d.banks.map(b => b.Rejected), backgroundColor: '#f2545b' }]
+                },
+                options: { indexAxis: 'y', plugins: { legend: { position: 'bottom', labels: { boxWidth: 10 } } },
+                           scales: { x: { stacked: true, ticks: { precision: 0 }, grid: { color: '#eaf0f6' } }, y: { stacked: true, grid: { display: false } } } }
+            });
+
+            new Chart('chSources', {
+                type: 'doughnut',
+                data: { labels: d.sources.map(s => s.Source), datasets: [{ data: d.sources.map(s => s.Count), backgroundColor: ['#ff7a59', '#00a4bd', '#6a78d1', '#f5c26b', '#00bda5', '#99acc2'], borderWidth: 0 }] },
+                options: { cutout: '65%', plugins: { legend: { position: window.innerWidth < 576 ? 'bottom' : 'right', labels: { boxWidth: 10 } } } }
+            });
+
+            $('#followUps').html(d.followUps.length ? d.followUps.map(f => `
+                <a href="/Followup/Lead/${f.LeadId}" class="d-flex align-items-center gap-2 px-3 py-2 border-bottom text-reset text-decoration-none">
+                    <i class="bi ${f.Overdue ? 'bi-exclamation-circle text-danger' : 'bi-clock text-warning'}"></i>
+                    <div class="flex-grow-1 min-w-0"><div class="fw-semibold text-truncate">${crm.esc(f.CustomerName)}</div><div class="small text-muted">${crm.esc(f.Mobile)} · ${crm.stage(f.Stage)}</div></div>
+                    <div class="small ${f.Overdue ? 'text-danger fw-semibold' : 'text-muted'} text-nowrap">${crm.esc(f.Due)}</div>
+                </a>`).join('') : '<div class="empty"><i class="bi bi-emoji-smile"></i>No follow-ups due today</div>');
+
+            $('#recent').html(d.recent.length ? d.recent.map(a => `
+                <a href="/Lead/Detail/${a.LeadId}" class="d-flex gap-2 px-3 py-2 border-bottom text-reset text-decoration-none">
+                    <span class="tl-ic ic-${a.ActivityType} d-inline-grid flex-shrink-0" style="width:28px;height:28px;border-radius:50%;place-items:center;color:#fff;font-size:.75rem"><i class="bi ${actIcon[a.ActivityType] || 'bi-dot'}"></i></span>
+                    <div class="min-w-0"><div class="small"><b>${crm.esc(a.CustomerName)}</b> · ${crm.esc(a.Subject)}</div><div class="small text-muted">${crm.esc(a.UserName)} · ${crm.esc(a.CreatedOn)}</div></div>
+                </a>`).join('') : '<div class="empty"><i class="bi bi-inbox"></i>No activity yet</div>');
+        });
+    </script>
+}

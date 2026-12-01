@@ -1,0 +1,69 @@
+@{
+    ViewData["Title"] = "Absent present report";
+}
+<div class="page-head">
+    <div><h1>Absent Present Report</h1><div class="sub">Month register – one row per employee, one column per day</div></div>
+    <a class="btn btn-ghost" id="btnCsv" href="#"><i class="bi bi-filetype-csv"></i> Export</a>
+</div>
+
+<div class="crm-card mb-3">
+    <div class="bd">
+        <div class="grid-filters mb-2">
+            <div class="btn-group btn-group-sm">
+                <button class="btn btn-ghost" id="prev" title="Previous month"><i class="bi bi-chevron-left"></i></button>
+                <input type="month" class="form-control form-control-sm" id="fMonth" style="width:150px;border-radius:0" />
+                <button class="btn btn-ghost" id="next" title="Next month"><i class="bi bi-chevron-right"></i></button>
+            </div>
+            <div class="picker-box"><select class="form-select form-select-sm" id="fEmp" data-placeholder="All employees"></select></div>
+            <select class="form-select form-select-sm" id="fDept"></select>
+        </div>
+        <div id="counters"></div>
+    </div>
+</div>
+
+<div class="crm-card">
+    <div class="hd flex-wrap"><i class="bi bi-calendar3"></i> <span id="title"></span>
+        <div class="att-legend ms-auto" id="legend"></div>
+    </div>
+    <div class="att-month-wrap"><table class="att-month w-100" id="tbl"></table></div>
+</div>
+
+@section Scripts {
+    <script src="~/js/attendance.js" asp-append-version="true"></script>
+    <script>
+        const esc = crm.esc;
+        const KEYS = ['P', 'AB', 'WO', 'WOP', 'PH', 'HD', 'OT', 'MP'];
+        const now = new Date();
+        const qs = new URLSearchParams(location.search);
+        $('#fMonth').val(qs.get('month') || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
+        const f = att.filterBar({ emp: '#fEmp', dept: '#fDept' });
+        $('#legend').html(['P', 'AB', 'HD', 'WO', 'WOP', 'PH', 'MP'].map(k => `<span>${att.badge(k)} ${att.NAME[k]}</span>`).join(''));
+
+        function shift(n) {
+            const [y, m] = $('#fMonth').val().split('-').map(Number), d = new Date(y, m - 1 + n, 1);
+            $('#fMonth').val(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); load();
+        }
+        $('#prev').on('click', () => shift(-1)); $('#next').on('click', () => shift(1));
+
+        function load() {
+            const month = $('#fMonth').val();
+            $('#tbl').html('<tbody><tr><td class="text-muted p-3">Loading…</td></tr></tbody>');
+            $.getJSON('/Attendance/MonthlyData', Object.assign({ month }, f())).then(r => {
+                const [y, m] = month.split('-').map(Number);
+                $('#title').text(new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' }) + ` · ${r.rows.length} employee${r.rows.length === 1 ? '' : 's'}`);
+                $('#counters').html(att.counters(KEYS, r.totals));
+                if (!r.rows.length) { $('#tbl').html('<tbody><tr><td class="empty"><i class="bi bi-people"></i>No employees for this selection</td></tr></tbody>'); return; }
+                const head = `<thead><tr><th class="emp">Employee</th>${r.days.map(d => `<th class="${d.Holiday ? 'hol' : d.IsWeeklyOff ? 'sun' : ''}" title="${esc(d.Holiday)}">${d.Day}<div class="fw-normal text-muted" style="font-size:.65rem">${d.Dow}</div></th>`).join('')}
+                    ${KEYS.map((k, i) => `<th class="tot ${i === 0 ? 'first' : ''}">${att.badge(k)}</th>`).join('')}<th class="tot" title="P + WOP + ½ HD">Days</th></tr></thead>`;
+                const body = r.rows.map(e => `<tr><td class="emp"><a href="/Employee/Details/${e.EmployeeId}">${esc(e.EmployeeName)}</a><div class="small text-muted">${esc(e.EmpCode)}${e.Department ? ' · ' + esc(e.Department) : ''}</div></td>
+                    ${e.Codes.map((c, i) => `<td class="${r.days[i].IsWeeklyOff ? 'sun' : ''}">${c === '-' ? '<span class="text-muted">·</span>' : att.badge(c, e.Tips[i])}</td>`).join('')}
+                    ${KEYS.map((k, i) => `<td class="tot ${i === 0 ? 'first' : ''}" style="color:var(--tt)"><span class="${att.TONE[k]}" style="color:var(--tt)">${e.Totals[k] || 0}</span></td>`).join('')}
+                    <td class="tot">${e.Totals.PresentDays}</td></tr>`).join('');
+                $('#tbl').html(head + '<tbody>' + body + '</tbody>');
+            });
+        }
+        $('#fMonth, #fEmp, #fDept').on('change', load);
+        $('#btnCsv').on('click', function () { this.href = '/Attendance/MonthlyCsv?' + $.param(Object.assign({ month: $('#fMonth').val() }, f())); });
+        load();
+    </script>
+}

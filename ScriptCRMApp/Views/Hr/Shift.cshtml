@@ -1,0 +1,34 @@
+@{
+    ViewData["Title"] = "Shifts";
+}
+<div class="page-head">
+    <div><h1>Shifts</h1><div class="sub">Working hours, late-coming grace and half / full-day rules used for attendance</div></div>
+    <button class="btn btn-crm" onclick="edit(null)"><i class="bi bi-plus-lg"></i> Add shift</button>
+</div>
+<div class="crm-card"><div class="bd">
+    <table id="grid" class="table table-sm w-100">
+        <thead><tr><th>Shift</th><th>Timing</th><th>Duration</th><th class="text-end">Grace</th><th class="text-end">Half day below</th><th class="text-end">Full day at</th><th>Weekly off</th><th class="text-end">Employees</th><th></th></tr></thead>
+    </table>
+</div></div>
+
+
+@section Scripts {
+    <script>
+        const t12 = v => { if (!v) return ''; let [h, m] = v.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ap}`; };
+        const dt = crm.grid('#grid', '/Hr/ShiftGetData', [
+            { data: 'ShiftName', className: 'fw-semibold' },
+            { data: 'StartTime', render: (d, t, r) => `${t12(r.StartTime)} – ${t12(r.EndTime)}` + (r.IsOvernight ? ' <span class="badge-stage st-app">Overnight</span>' : '') },
+            { data: 'Duration', orderable: false },
+            { data: 'GraceMinutes', className: 'text-end', render: d => d + ' min' },
+            { data: 'HalfDayHours', className: 'text-end', render: d => d + ' h' },
+            { data: 'FullDayHours', className: 'text-end', render: d => d + ' h' },
+            { data: 'WeeklyOff', orderable: false, render: d => d ? d.split(',').map(x => x.slice(0, 3)).join(', ') : '<span class="text-muted">None</span>' },
+            { data: 'EmployeeCount', className: 'text-end' },
+            { data: null, orderable: false, className: 'text-end text-nowrap row-actions', render: () => `
+                <button class="btn btn-sm btn-ghost" onclick="edit(this)"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-sm btn-ghost text-danger" onclick="del(this)"><i class="bi bi-trash"></i></button>` }
+        ]);
+        function edit(el) { const r = el ? dt.row($(el).closest('tr')).data() : null; crm.go('/Hr/ShiftEntry' + (r ? '/' + r.ShiftId : '')); }
+        function del(el) { const r = dt.row($(el).closest('tr')).data(); crm.confirmPost(`Delete ${r.ShiftName} shift?`, '/Hr/ShiftDelete', { id: r.ShiftId }).then(() => dt.ajax.reload(null, false)); }
+    </script>
+}

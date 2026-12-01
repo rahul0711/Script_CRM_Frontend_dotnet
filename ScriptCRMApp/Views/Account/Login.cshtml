@@ -1,0 +1,51 @@
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Login - ScriptCRM</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+    <link rel="stylesheet" href="~/css/crm.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="login-wrap">
+        <div class="login-art">
+            <div class="d-flex align-items-center gap-3 mb-4 fs-3"><span class="crm-logo-img lg"><img src="~/images/scriptindia-logo.png" alt="Script India" asp-append-version="true" /></span> <b style="color:var(--crm-accent)">CRM</b></div>
+            <h2 class="fw-bold mb-2">Every loan, from first call to disbursement.</h2>
+            <p class="opacity-75 mb-4">Track leads, verify eligibility, collect documents, log files with banks &amp; NBFCs and close disbursements — in one pipeline.</p>
+            <div class="flow" style="max-width:360px">
+                <div><span>1</span> New Customer / Lead</div>
+                <div><span>2</span> Verification &amp; Eligibility</div>
+                <div><span>3</span> Document Collection</div>
+                <div><span>4</span> Bank / NBFC Application</div>
+                <div><span>5</span> Approval / Rejection</div>
+                <div><span>6</span> Loan Disbursement</div>
+            </div>
+        </div>
+        <div class="login-form">
+            <form method="post" asp-action="Login" autocomplete="on">
+                <h3 class="fw-bold mb-1">Sign in</h3>
+                <p class="text-muted mb-4">Welcome back. Enter your credentials.</p>
+                @if (ViewBag.Error != null)
+                {
+                    <div class="alert alert-danger py-2 small"><i class="bi bi-exclamation-triangle me-1"></i>@ViewBag.Error</div>
+                }
+                <div class="mb-3">
+                    <label class="form-label">Username</label>
+                    <input class="form-control form-control-lg" name="username" autocomplete="username" value="@(Context.Request.HasFormContentType ? Context.Request.Form["username"].ToString() : "")" required autofocus />
+                </div>
+                <div class="mb-4">
+                    <label class="form-label">Password</label>
+                    <input type="password" class="form-control form-control-lg" name="password" autocomplete="current-password" required />
+                </div>
+                <button class="btn btn-crm btn-lg w-100" type="submit">Log in</button>
+            </form>
+        </div>
+    </div>
+</body>
+</html>

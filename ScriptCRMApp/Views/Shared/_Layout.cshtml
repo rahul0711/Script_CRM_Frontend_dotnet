@@ -1,0 +1,192 @@
+﻿@{
+    string ctrl = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    string act = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    string Active(string c, string? a = null) => ctrl == c && (a == null || act == a) ? "active" : "";
+    // list page + its add/edit page (e.g. Bank and BankEntry)
+    string ActiveStart(string c, string a) => ctrl == c && act.StartsWith(a) ? "active" : "";
+    bool inMasters = ctrl == "Hr" || ctrl == "Master";
+    string userName = User.Identity?.Name ?? "";
+    string company = User.FindFirst(ScriptCRMApp.Controllers.CrmClaims.CompanyName)?.Value ?? "ScriptCRM";
+    string initials = string.Concat(userName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => char.ToUpper(s[0])));
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - ScriptCRM</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="https://cdn.datatables.net/2.1.8/css/dataTables.bootstrap5.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+    <link rel="stylesheet" href="~/css/crm.css" asp-append-version="true" />
+</head>
+<body>
+    @* restore the desktop "menu hidden" choice before the page paints (no flicker) *@
+    <script>try { if (localStorage.getItem('crmNavCollapsed') === '1') document.body.classList.add('nav-collapsed'); } catch (e) { }</script>
+    <aside class="crm-sidebar" id="crmSidebar">
+        <a class="crm-brand" asp-controller="Dashboard" asp-action="Index">
+            <span class="crm-logo-img"><img src="~/images/scriptindia-logo.png" alt="Script India" asp-append-version="true" /></span>
+            <span><b>CRM</b></span>
+        </a>
+
+        @* Accordion menu: click a main menu to open its sub menu (others close); the group of the current page starts open *@
+        <nav class="crm-nav" id="crmNav">
+            <a class="nav-top @Active("Dashboard")" asp-controller="Dashboard" asp-action="Index"><i class="bi bi-speedometer2"></i><span>Dashboard</span></a>
+
+            @{ bool gCrm = ctrl is "Lead" or "Verification" or "Document" or "Application" or "Approval" or "Disbursement" or "ClientVisit"; }
+            <a class="nav-grp @(gCrm ? "has-active" : "collapsed")" data-bs-toggle="collapse" href="#g-crm" role="button" aria-expanded="@(gCrm ? "true" : "false")"><i class="bi bi-person-lines-fill"></i><span>CRM</span><i class="bi bi-chevron-left chev"></i></a>
+            <div class="collapse nav-sub @(gCrm ? "show" : "")" id="g-crm" data-bs-parent="#crmNav">
+                <a class="@Active("Lead","Board")" asp-controller="Lead" asp-action="Board"><i class="bi bi-kanban"></i> Pipeline Board</a>
+                <a class="@Active("ClientVisit")" asp-controller="ClientVisit" asp-action="Index"><i class="bi bi-geo-alt-fill"></i> Client Visit</a>
+                <a class="@(ctrl == "Lead" && act != "Board" ? "active" : "")" asp-controller="Lead" asp-action="Index"><span class="step">1</span> New Customer / Lead</a>
+                <a class="@Active("Verification")" asp-controller="Verification" asp-action="Index"><span class="step">2</span> Verification &amp; Eligibility</a>
+                <a class="@Active("Document")" asp-controller="Document" asp-action="Index"><span class="step">3</span> Document Collection</a>
+                <a class="@Active("Application")" asp-controller="Application" asp-action="Index"><span class="step">4</span> Bank / NBFC Application</a>
+                <a class="@Active("Approval")" asp-controller="Approval" asp-action="Index"><span class="step warn">5</span> Approval / Rejection</a>
+                <a class="@Active("Disbursement")" asp-controller="Disbursement" asp-action="Index"><span class="step ok">6</span> Loan Disbursement</a>
+            </div>
+
+            @{ bool gFu = ctrl == "Followup"; }
+            <a class="nav-grp @(gFu ? "has-active" : "collapsed")" data-bs-toggle="collapse" href="#g-fu" role="button" aria-expanded="@(gFu ? "true" : "false")"><i class="bi bi-telephone-outbound"></i><span>Follow-ups</span><i class="bi bi-chevron-left chev"></i></a>
+            <div class="collapse nav-sub @(gFu ? "show" : "")" id="g-fu" data-bs-parent="#crmNav">
+                <a class="@(gFu && (act == "Index" || act == "Complete") ? "active" : "")" asp-controller="Followup" asp-action="Index"><i class="bi bi-list-ul"></i> Follow-up List</a>
+                <a class="@(gFu && (act == "Leads" || act == "Lead") ? "active" : "")" asp-controller="Followup" asp-action="Leads"><i class="bi bi-people"></i> Lead-wise Follow-ups</a>
+                <a class="@Active("Followup","Entry")" asp-controller="Followup" asp-action="Entry"><i class="bi bi-calendar-plus"></i> Schedule Follow-up</a>
+            </div>
+
+            @{ bool gTask = ctrl == "Task"; }
+            <a class="nav-grp @(gTask ? "has-active" : "collapsed")" data-bs-toggle="collapse" href="#g-task" role="button" aria-expanded="@(gTask ? "true" : "false")"><i class="bi bi-list-check"></i><span>Tasks</span><i class="bi bi-chevron-left chev"></i></a>
+            <div class="collapse nav-sub @(gTask ? "show" : "")" id="g-task" data-bs-parent="#crmNav">
+                <a class="@(gTask && (act == "Index" || act == "Detail") ? "active" : "")" asp-controller="Task" asp-action="Index"><i class="bi bi-card-checklist"></i> Task List</a>
+                <a class="@Active("Task","Entry")" asp-controller="Task" asp-action="Entry"><i class="bi bi-person-check"></i> Assign Task / Visit</a>
+                <a class="@Active("Task","Report")" asp-controller="Task" asp-action="Report"><i class="bi bi-bar-chart-line"></i> Task Report</a>
+            </div>
+
+            @{ bool gEmp = ctrl == "Employee"; }
+            <a class="nav-grp @(gEmp ? "has-active" : "collapsed")" data-bs-toggle="collapse" href="#g-emp" role="button" aria-expanded="@(gEmp ? "true" : "false")"><i class="bi bi-person-badge"></i><span>Employees</span><i class="bi bi-chevron-left chev"></i></a>
+            <div class="collapse nav-sub @(gEmp ? "show" : "")" id="g-emp" data-bs-parent="#crmNav">
+                <a class="@(gEmp && (act == "Index" || act == "Entry") ? "active" : "")" asp-controller="Employee" asp-action="Index"><i class="bi bi-people"></i> Employee Master</a>
+                <a class="@Active("Employee","Details")" asp-controller="Employee" asp-action="Details"><i class="bi bi-person-vcard"></i> Employee Details</a>
+            </div>
+
+            @{ bool gAtt = ctrl == "Attendance"; }
+            <a class="nav-grp @(gAtt ? "has-active" : "collapsed")" data-bs-toggle="collapse" href="#g-att" role="button" aria-expanded="@(gAtt ? "true" : "false")"><i class="bi bi-fingerprint"></i><span>Attendance</span><i class="bi bi-chevron-left chev"></i></a>
+            <div class="collapse nav-sub @(gAtt ? "show" : "")" id="g-att" data-bs-parent="#crmNav">
+                <a class="@(gAtt && (act == "Log" || act == "Import") ? "active" : "")" asp-controller="Attendance" asp-action="Log"><i class="bi bi-journal-text"></i> Attendance Log Details</a>
+                <a class="@(gAtt && act.StartsWith("ManualPunch") ? "active" : "")" asp-controller="Attendance" asp-action="ManualPunch"><i class="bi bi-hand-index"></i> Manual Punch</a>
+                <a class="@Active("Attendance","MissPunch")" asp-controller="Attendance" asp-action="MissPunch"><i class="bi bi-exclamation-diamond"></i> Miss Punch</a>
+                <a class="@Active("Attendance","InOut")" asp-controller="Attendance" asp-action="InOut"><i class="bi bi-box-arrow-in-right"></i> InOut Report</a>
+                <a class="@Active("Attendance","Monthly")" asp-controller="Attendance" asp-action="Monthly"><i class="bi bi-calendar3"></i> Absent Present Report</a>
+            </div>
+
+            <a class="nav-grp @(inMasters ? "has-active" : "collapsed")" data-bs-toggle="collapse" href="#g-master" role="button" aria-expanded="@(inMasters ? "true" : "false")"><i class="bi bi-layers"></i><span>Master</span><i class="bi bi-chevron-left chev"></i></a>
+            <div class="collapse nav-sub @(inMasters ? "show" : "")" id="g-master" data-bs-parent="#crmNav">
+                <a class="@ActiveStart("Master","User")" asp-controller="Master" asp-action="Users"><i class="bi bi-people-fill"></i> User Master</a>
+                <a class="@ActiveStart("Hr","Department")" asp-controller="Hr" asp-action="Department"><i class="bi bi-diagram-3-fill"></i> Department Master</a>
+                <a class="@ActiveStart("Hr","Designation")" asp-controller="Hr" asp-action="Designation"><i class="bi bi-person-badge-fill"></i> Designation Master</a>
+                <a class="@ActiveStart("Hr","Unit")" asp-controller="Hr" asp-action="Unit"><i class="bi bi-building-fill"></i> Unit Master</a>
+                <a class="@ActiveStart("Hr","Shift")" asp-controller="Hr" asp-action="Shift"><i class="bi bi-clock-fill"></i> Shift Master</a>
+                <a class="@ActiveStart("Hr","Holiday")" asp-controller="Hr" asp-action="Holiday"><i class="bi bi-calendar-heart-fill"></i> Holiday Master</a>
+                <a class="@ActiveStart("Master","Bank")" asp-controller="Master" asp-action="Bank"><i class="bi bi-bank2"></i> Bank / NBFC Master</a>
+                <a class="@ActiveStart("Master","LoanType")" asp-controller="Master" asp-action="LoanType"><i class="bi bi-tags-fill"></i> Loan Type Master</a>
+                <a class="@ActiveStart("Master","DocType")" asp-controller="Master" asp-action="DocType"><i class="bi bi-file-earmark-text-fill"></i> Document Type Master</a>
+            </div>
+        </nav>
+    </aside>
+
+    <div class="crm-backdrop" id="navBackdrop"></div>
+
+    <div class="crm-main">
+        <header class="crm-topbar">
+            <button type="button" class="crm-menu-btn" id="navToggle" aria-label="Toggle menu" title="Menu"><i class="bi bi-list"></i></button>
+            <form class="crm-search" asp-controller="Lead" asp-action="Index" method="get">
+                <i class="bi bi-search"></i>
+                <input name="q" placeholder="Search leads by name, mobile, lead no…" autocomplete="off" />
+            </form>
+            <div class="ms-auto d-flex align-items-center gap-2 gap-sm-3 ps-2">
+                <div class="dropdown">
+                    <button class="crm-bell" id="bellBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-label="Follow-up notifications" title="Follow-up notifications">
+                        <i class="bi bi-bell-fill"></i><span class="crm-bell-cnt" id="bellCnt" hidden></span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end crm-bell-menu p-0">
+                        <div class="crm-bell-hd"><b>Follow-up Notifications</b><a href="/Followup/Index?view=today">View all</a></div>
+                        <div id="bellList"><div class="crm-bell-empty">Loading…</div></div>
+                    </div>
+                </div>
+                <div class="dropdown">
+                    <a class="crm-user dropdown-toggle" href="#" data-bs-toggle="dropdown">
+                        <span class="avatar">@initials</span>
+                        <span class="d-none d-md-inline">@userName</span>
+                    </a>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><h6 class="dropdown-header">@company</h6></li>
+                        <li><a class="dropdown-item" asp-controller="Account" asp-action="Logout"><i class="bi bi-box-arrow-right me-2"></i>Logout</a></li>
+                    </ul>
+                </div>
+            </div>
+        </header>
+
+        <main class="crm-content">
+            @RenderBody()
+        </main>
+    </div>
+
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastHost"></div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/2.1.8/js/dataTables.bootstrap5.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <script src="~/js/crm.js" asp-append-version="true"></script>
+    <script src="~/js/hr.js" asp-append-version="true"></script>
+    <script>
+        // Hamburger menu.
+        // Desktop: hides / shows the sidebar (choice remembered).
+        // Mobile: opens the sidebar; backdrop / Esc / choosing a page closes it.
+        (function () {
+            const sb = document.getElementById('crmSidebar'), bd = document.getElementById('navBackdrop');
+            const isDesktop = () => window.innerWidth >= 992;
+            const set = open => { sb.classList.toggle('open', open); bd.classList.toggle('show', open); document.body.classList.toggle('nav-open', open); };
+            document.getElementById('navToggle').addEventListener('click', () => {
+                if (isDesktop()) {
+                    const collapsed = document.body.classList.toggle('nav-collapsed');
+                    try { localStorage.setItem('crmNavCollapsed', collapsed ? '1' : '0'); } catch (e) { }
+                } else set(!sb.classList.contains('open'));
+            });
+            bd.addEventListener('click', () => set(false));
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') set(false); });
+            sb.addEventListener('click', e => { const a = e.target.closest('a[href]'); if (a && !a.matches('[data-bs-toggle]') && window.innerWidth < 992) set(false); });
+        })();
+
+        // Follow-up bell: today's + overdue pending follow-ups, refreshed every 2 minutes
+        (function () {
+            const esc = crm.esc;
+            function loadBell() {
+                $.ajax({ url: '/Followup/Notifications', global: false }).then(r => {
+                    const n = r.today + r.overdue;
+                    $('#bellCnt').prop('hidden', !n).text(n > 99 ? '99+' : n).toggleClass('late', r.overdue > 0);
+                    $('#bellBtn').attr('title', `${r.today} due today · ${r.overdue} overdue`);
+                    $('#bellList').html(r.items.length ? `
+                        <div class="crm-bell-sum"><span class="text-danger">${r.overdue} overdue</span> · <span>${r.today} today</span></div>
+                        ${r.items.map(f => `<a class="crm-bell-item" href="/Followup/Lead/${f.LeadId}">
+                            <i class="bi ${f.IsOverdue ? 'bi-exclamation-circle-fill text-danger' : 'bi-clock-fill text-warning'}"></i>
+                            <span class="flex-grow-1 min-w-0"><b class="d-block text-truncate">${esc(f.CustomerName)}</b>
+                                <span class="small text-muted d-block text-truncate">${esc(f.FollowUpType)} · ${esc(f.Purpose || f.Mobile)}</span></span>
+                            <span class="small text-nowrap text-end ${f.IsOverdue ? 'text-danger fw-semibold' : 'text-muted'}">${esc(f.FollowUpDate.slice(0, 6))}<br>${esc(f.FollowUpDate.slice(12))}</span></a>`).join('')}
+                        ${n > r.items.length ? `<a class="crm-bell-more" href="/Followup/Index?view=${r.overdue ? 'overdue' : 'today'}">+ ${n - r.items.length} more</a>` : ''}`
+                        : '<div class="crm-bell-empty">No follow-ups scheduled for today.</div>');
+                });
+            }
+            loadBell();
+            setInterval(() => { if (!document.hidden) loadBell(); }, 120000);
+            $('#bellBtn').on('show.bs.dropdown', loadBell);
+        })();
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

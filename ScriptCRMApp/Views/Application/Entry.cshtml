@@ -1,0 +1,39 @@
+@{
+    long id = (long)ViewBag.Id;
+    long leadId = (long)ViewBag.LeadId;
+    string leadText = ViewBag.LeadText;
+    ViewData["Title"] = id > 0 ? "Edit application" : "Log bank / NBFC application";
+    string backTo = leadId > 0 ? "/Lead/Detail/" + leadId : "/Application/Index";
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="@backTo" data-back="@backTo"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi bi-bank me-2"></i>@ViewData["Title"]</h1>
+        <div class="sub">Step 4 · file the loan with a bank or NBFC</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card" id="frmApplication" autocomplete="off">
+    <div class="bd">
+        <input type="hidden" name="ApplicationId" value="@id" />
+        <div class="mb-3 lead-pick" style="max-width:560px"><label class="form-label req">Lead</label><select class="form-select" name="LeadId"></select></div>
+        <div class="mb-3 lead-fixed fw-semibold"></div>
+        <div class="row g-3">
+            <div class="col-md-6"><label class="form-label req">Bank / NBFC</label><select class="form-select" name="BankId" data-lookup="/Lookup/Banks"></select></div>
+            <div class="col-md-6"><label class="form-label">Bank application / login ref no</label><input class="form-control" name="ApplicationNo" maxlength="50" /></div>
+            <div class="col-md-3"><label class="form-label req">Login date</label><input type="date" class="form-control" name="LoginDate" required /></div>
+            <div class="col-md-3"><label class="form-label req">Applied amount (₹)</label><input type="number" min="0" class="form-control" name="AppliedAmount" required /></div>
+            <div class="col-md-3"><label class="form-label">Tenure (months)</label><input type="number" min="0" max="480" class="form-control" name="TenureMonths" /></div>
+            <div class="col-md-3"><label class="form-label">Status</label><select class="form-select" name="Status"><option>Logged</option><option>Under Process</option></select></div>
+            <div class="col-12"><label class="form-label">Remarks</label><input class="form-control" name="Remarks" maxlength="500" /></div>
+        </div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="@backTo" data-back="@backTo">Cancel</a>
+        <button type="submit" class="btn btn-crm"><i class="bi bi-check-lg"></i> Save application</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>crm.initApplication({ applicationId: @id, leadId: @leadId, leadText: @Json.Serialize(leadText) });</script>
+}

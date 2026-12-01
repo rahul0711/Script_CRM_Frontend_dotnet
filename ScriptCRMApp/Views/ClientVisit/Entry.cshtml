@@ -1,0 +1,101 @@
+@using ScriptCRMApp.Models
+@{
+    long id = (long)ViewBag.Id;
+    long leadId = (long)ViewBag.LeadId;
+    ViewData["Title"] = id > 0 ? "Edit client visit" : "Log client visit";
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="/ClientVisit/Index" data-back="/ClientVisit/Index"><i class="bi bi-chevron-left"></i> Client Visit</a>
+        <h1><i class="bi bi-geo-alt me-2"></i>@(id > 0 ? "Edit Client Visit" : "Log Client Visit")</h1>
+    </div>
+</div>
+
+<form class="crm-card entry-card" id="frm" autocomplete="off">
+    <div class="bd">
+        <input type="hidden" name="VisitId" value="@id" />
+        <div class="row g-3">
+            <div class="col-md-4"><label class="form-label req">Visited by (employee)</label><select class="form-select" name="EmployeeId" data-placeholder="-- Select Employee --"></select></div>
+            <div class="col-6 col-md-2"><label class="form-label req">Visit date</label><input type="date" class="form-control" name="VisitDate" max="@DateTime.Today.ToString("yyyy-MM-dd")" required /></div>
+            <div class="col-6 col-md-2"><label class="form-label req">Visit time</label><input type="time" class="form-control" name="VisitTime" required /></div>
+            <div class="col-md-4"><label class="form-label">Link to lead (optional)</label><select class="form-select" name="LeadId" data-placeholder="-- No Lead --"></select></div>
+
+            <div class="col-md-6"><label class="form-label req">Client / company name</label><input class="form-control" name="ClientName" maxlength="150" required /></div>
+            <div class="col-md-6"><label class="form-label">Address</label><input class="form-control" name="Address" maxlength="300" /></div>
+
+            <div class="col-md-4"><label class="form-label">Contact person</label><input class="form-control" name="ContactPerson" maxlength="100" /></div>
+            <div class="col-md-4"><label class="form-label">Contact no</label><input class="form-control" name="ContactNo" maxlength="20" inputmode="tel" /></div>
+            <div class="col-md-4"><label class="form-label">Email</label><input type="email" class="form-control" name="Email" maxlength="100" /></div>
+
+            <div class="col-md-4"><label class="form-label">Visit status</label>
+                <input class="form-control" name="VisitStatus" maxlength="40" list="visitStatuses" placeholder="Pick or type" />
+                <datalist id="visitStatuses">@foreach (string s in VisitLists.Statuses){<option>@s</option>}</datalist>
+            </div>
+            <div class="col-md-8"><label class="form-label">Remarks / discussion</label><textarea class="form-control" name="Remarks" rows="2" maxlength="1000"></textarea></div>
+        </div>
+        @{
+            var data = ViewBag.Data as Dictionary<string, object?>;
+            string lat = data?["Latitude"]?.ToString() ?? "", lng = data?["Longitude"]?.ToString() ?? "";
+            bool hasPhoto = data != null && data["HasPhoto"]?.ToString() == "1";
+        }
+        @if (lat != "" || hasPhoto)
+        {
+            <div class="visit-capture mt-3 pt-3 border-top">
+                <span>Captured by the @(data?["Source"]?.ToString() == "Mobile" ? "mobile app" : "app"):</span>
+                @if (lat != "" && lng != "")
+                {
+                    <a href="https://www.google.com/maps?q=@(lat),@(lng)" target="_blank" rel="noopener" title="Open in Google Maps"><i class="bi bi-geo-alt-fill"></i> @lat, @lng</a>
+                }
+                @if (hasPhoto)
+                {
+                    <img src="/ClientVisit/Photo/@id" alt="Visit photo" title="Open photo" onclick="window.open(this.src, '_blank')" onerror="this.style.display='none'" />
+                }
+            </div>
+        }
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost me-auto" href="/ClientVisit/Index" data-back="/ClientVisit/Index">Back to List</a>
+        <button type="submit" class="btn btn-crm"><i class="bi bi-check-lg"></i> Save Visit</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        const $f = $('#frm'), $emp = $f.find('[name=EmployeeId]'), $lead = $f.find('[name=LeadId]');
+        crm.picker($emp, '/Lookup/Employees');
+        crm.picker($lead, '/Lookup/Leads');
+        const DATA = @Json.Serialize((object?)ViewBag.Data);
+        const pad = n => String(n).padStart(2, '0'), now = new Date();
+
+        if (DATA) {
+            crm.populate($f, Object.assign({}, DATA, { EmployeeId: undefined, LeadId: undefined }));
+            crm.setPicked($emp, DATA.EmployeeId, DATA.EmployeeName);
+        } else {
+            $f.find('[name=VisitDate]').val(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
+            $f.find('[name=VisitTime]').val(`${pad(now.getHours())}:${pad(now.getMinutes())}`);
+        }
+        const LEAD = @leadId;
+        if (LEAD) crm.setPicked($lead, LEAD, @Json.Serialize((string)ViewBag.LeadText));
+
+        // choosing a lead fills empty client fields from it
+        function fillFromLead(id) {
+            if (!id) return;
+            $.getJSON('/ClientVisit/LeadInfo', { leadId: id }).then(r => {
+                if (!r.success) return;
+                const d = r.data, set = (n, v) => { const $i = $f.find(`[name=${n}]`); if (!$i.val() && v) $i.val(v); };
+                set('ClientName', d.EmployerName || d.CustomerName); set('ContactPerson', d.CustomerName);
+                set('ContactNo', d.Mobile); set('Email', d.Email); set('Address', d.Address);
+            });
+        }
+        $lead.on('select2:select', e => fillFromLead(e.params.data.id));
+        if (LEAD && !DATA) fillFromLead(LEAD);
+
+        $f.on('submit', function (e) {
+            e.preventDefault();
+            const o = crm.formObj($f);
+            o.EmployeeId = $emp.val() || 0;
+            o.LeadId = $lead.val() || 0;
+            crm.save($f, '/ClientVisit/VisitSave', o, '/ClientVisit/Index');
+        });
+    </script>
+}

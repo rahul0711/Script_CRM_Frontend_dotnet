@@ -1,0 +1,102 @@
+@using ScriptCRMApp.Models
+@{
+    long id = (long)ViewBag.Id;
+    long leadId = (long)ViewBag.LeadId;
+    string leadText = (string)ViewBag.LeadText;
+    ViewData["Title"] = id > 0 ? "Reschedule follow-up" : "Schedule follow-up";
+    string backTo = leadId > 0 ? "/Followup/Lead/" + leadId : "/Followup/Index";
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="@backTo" data-back="@backTo"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi bi-calendar-plus me-2"></i>@ViewData["Title"]</h1>
+        <div class="sub">Plan when and how to contact the lead, and who will do it</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card" id="frmFu" autocomplete="off">
+    <div class="bd">
+        <input type="hidden" name="FollowUpId" value="@id" />
+
+        <div class="form-section">Lead</div>
+        <div class="row g-3 mb-3">
+            <div class="col-12">
+                @if (leadId > 0)
+                {
+                    <input type="hidden" name="LeadId" value="@leadId" />
+                    <div class="lead-fixed"><i class="bi bi-person-vcard me-1"></i>@leadText</div>
+                }
+                else
+                {
+                    <label class="form-label req">Lead</label>
+                    <select class="form-select" name="LeadId" data-placeholder="Search lead by name, mobile or lead no…"></select>
+                }
+            </div>
+        </div>
+
+        <div class="form-section">Follow-up</div>
+        <div class="row g-3">
+            <div class="col-12">
+                <label class="form-label req">Type</label>
+                <div class="btn-group flex-wrap" role="group">
+                    @foreach (string t in FollowupLists.Types)
+                    {
+                        <input type="radio" class="btn-check" name="FollowUpType" id="ft@(t)" value="@t" @(t == "Call" ? "checked" : "")>
+                        <label class="btn btn-outline-secondary btn-sm" for="ft@(t)">@t</label>
+                    }
+                </div>
+            </div>
+            <div class="col-md-5"><label class="form-label req">Date &amp; time</label><input type="datetime-local" class="form-control" name="FollowUpDate" required /></div>
+            <div class="col-md-7 d-flex align-items-end gap-1 flex-wrap" id="quick">
+                <button type="button" class="btn btn-ghost btn-sm" data-hours="2">In 2 hours</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-days="0" data-hour="18">Today 6 PM</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-days="1" data-hour="11">Tomorrow 11 AM</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-days="3" data-hour="11">In 3 days</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-days="7" data-hour="11">Next week</button>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Assign to employee</label>
+                <select class="form-select" name="AssignedTo" data-placeholder="Not assigned"></select>
+                <div class="form-text">The employee who will call / meet the customer.</div>
+            </div>
+            <div class="col-md-6"><label class="form-label">Purpose</label><input class="form-control" name="Purpose" maxlength="300" placeholder="e.g. Confirm salary slips, discuss ROI offer" /></div>
+        </div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="@backTo" data-back="@backTo">Cancel</a>
+        <button type="submit" class="btn btn-crm"><i class="bi bi-calendar-check"></i> @(id > 0 ? "Save" : "Schedule")</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script src="~/js/followup.js" asp-append-version="true"></script>
+    <script>
+        const FU_ID = @id;
+        const $f = $('#frmFu'), $emp = $f.find('[name=AssignedTo]'), $lead = $f.find('select[name=LeadId]');
+        crm.picker($emp, '/Lookup/Employees');
+        if ($lead.length) crm.picker($lead, '/Lookup/Leads');
+        fu.quickDates($('#quick'), $f.find('[name=FollowUpDate]'));
+
+        if (FU_ID) {
+            $.getJSON('/Followup/FollowupGet', { id: FU_ID }).then(r => {
+                if (!r.success) return crm.toast(r.message, false);
+                const d = r.data;
+                $f.find(`[name=FollowUpType][value="${d.FollowUpType}"]`).prop('checked', true);
+                $f.find('[name=FollowUpDate]').val(d.FollowUpDate);
+                $f.find('[name=Purpose]').val(d.Purpose);
+                if (d.AssignedTo) crm.setPicked($emp, d.AssignedTo, d.EmployeeName);
+            });
+        } else {
+            const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(11, 0, 0, 0);
+            $f.find('[name=FollowUpDate]').val(fu.isoLocal(d));
+        }
+
+        $f.on('submit', function (e) {
+            e.preventDefault();
+            const o = crm.formObj($f);
+            o.AssignedTo = $emp.val() || 0;
+            if ($lead.length) o.LeadId = $lead.val() || 0;
+            crm.save($f, '/Followup/FollowupSave', o, r => crm.back('/Followup/Lead/' + r.id));
+        });
+    </script>
+}

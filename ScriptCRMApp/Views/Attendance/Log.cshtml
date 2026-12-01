@@ -1,0 +1,55 @@
+@{
+    ViewData["Title"] = "Attendance log";
+}
+<div class="page-head">
+    <div><h1>Attendance Log Details</h1><div class="sub">Every punch recorded – from the device, CSV import or manual entry</div></div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-ghost" href="/Attendance/Import"><i class="bi bi-upload"></i> Import punches</a>
+        <button class="btn btn-crm" onclick="crm.go('/Attendance/ManualPunchEntry')"><i class="bi bi-plus-lg"></i> Manual punch</button>
+    </div>
+</div>
+
+<div class="crm-card">
+    <div class="bd">
+        <div class="grid-filters">
+            <input type="date" class="form-control form-control-sm" id="fFrom" title="From" />
+            <input type="date" class="form-control form-control-sm" id="fTo" title="To" />
+            <div class="picker-box"><select class="form-select form-select-sm" id="fEmp" data-placeholder="All employees"></select></div>
+            <select class="form-select form-select-sm" id="fDept"></select>
+            <select class="form-select form-select-sm" id="fSrc"><option value="">All sources</option><option>Device</option><option>Import</option><option>Manual</option><option>Mobile</option></select>
+            <button class="btn btn-sm btn-link" id="btnClear">Reset</button>
+        </div>
+        <table id="grid" class="table table-sm w-100">
+            <thead><tr><th>Date</th><th>Time</th><th>Employee</th><th>Department</th><th>Source</th><th>Type / device</th><th>Reason</th><th>Entered by</th><th></th></tr></thead>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/attendance.js" asp-append-version="true"></script>
+    <script>
+        const esc = crm.esc;
+        $('#fFrom').val(att.daysAgo(6)); $('#fTo').val(att.today());
+        const f = att.filterBar({ emp: '#fEmp', dept: '#fDept' });
+        const SRC = { Device: 't-indigo', Import: 't-sky', Manual: 't-amber', Mobile: 't-teal' };
+
+        const dt = crm.grid('#grid', '/Attendance/LogGetData', [
+            { data: 'PunchDate', className: 'text-nowrap', render: (d, t, r) => `${esc(d)} <span class="text-muted small">${esc(r.DayName)}</span>` },
+            { data: 'PunchTime', className: 'fw-semibold text-nowrap' },
+            { data: 'EmployeeName', render: (d, t, r) => `<a href="/Employee/Details/${r.EmployeeId}">${esc(d)}</a> <span class="small text-muted">${esc(r.EmpCode)}</span>` },
+            { data: 'Department', orderable: false },
+            { data: 'Source', render: d => `<span class="att-code ${SRC[d] || ''}">${esc(d)}</span>` },
+            { data: 'PunchType', orderable: false, render: (d, t, r) => esc([d, r.DeviceId].filter(Boolean).join(' · ')) || '<span class="text-muted">—</span>' },
+            { data: 'Reason', orderable: false, className: 'small', render: d => d ? `<span class="d-inline-block text-truncate" style="max-width:240px" title="${esc(d)}">${esc(d)}</span>` : '' },
+            { data: 'CreatedByName', orderable: false, className: 'small text-muted', render: (d, t, r) => d ? `${esc(d)}<div>${esc(r.CreatedOn)}</div>` : '' },
+            {
+                data: null, orderable: false, className: 'text-end row-actions', render: (d, t, r) => r.Source !== 'Device'
+                    ? `<button class="btn btn-sm btn-ghost text-danger" title="Delete punch" onclick="del(${r.PunchId})"><i class="bi bi-trash"></i></button>` : ''
+            }
+        ], { data: () => Object.assign({ fromDate: $('#fFrom').val(), toDate: $('#fTo').val(), source: $('#fSrc').val() }, f()) });
+
+        function del(id) { crm.confirmPost('Delete this punch?', '/Attendance/PunchDelete', { id }).then(() => dt.ajax.reload(null, false)); }
+        $('#fFrom, #fTo, #fEmp, #fDept, #fSrc').on('change', () => dt.ajax.reload());
+        $('#btnClear').on('click', () => { $('#fFrom').val(att.daysAgo(6)); $('#fTo').val(att.today()); $('#fSrc,#fDept').val(''); $('#fEmp').val(null).trigger('change'); });
+    </script>
+}

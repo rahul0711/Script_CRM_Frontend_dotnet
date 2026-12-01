@@ -1,0 +1,72 @@
+@{
+    ViewData["Title"] = "Pipeline Board";
+}
+<div class="page-head">
+    <div>
+        <h1>Loan pipeline</h1>
+        <div class="sub">Drag a card to move the lead to another stage. Closed leads older than 30 days are hidden.</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <select class="form-select form-select-sm w-auto" id="fOwner"></select>
+        <select class="form-select form-select-sm w-auto" id="fLoanType"></select>
+        <a class="btn btn-ghost btn-sm" href="/Lead/Index"><i class="bi bi-list-ul"></i> Table view</a>
+        <button class="btn btn-crm btn-sm" onclick="crm.openLeadForm(0, loadBoard)"><i class="bi bi-plus-lg"></i> Create lead</button>
+    </div>
+</div>
+
+<div class="board" id="board"></div>
+
+@section Scripts {
+    <script>
+        let dragId = null, dragFrom = null;
+
+        function card(c) {
+            return `<div class="deal-card" draggable="true" data-id="${c.LeadId}" data-stage="${crm.esc(c.Stage)}">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <a class="nm" href="/Lead/Detail/${c.LeadId}">${crm.esc(c.CustomerName)}</a>
+                    <span class="small">${crm.pri(c.Priority)}</span>
+                </div>
+                <div class="fw-semibold mt-1">${crm.money(c.RequiredAmount)}</div>
+                <div class="meta">${crm.esc(c.LoanTypeName || '—')} · ${crm.esc(c.LeadNo)}</div>
+                <div class="meta d-flex justify-content-between mt-1"><span><i class="bi bi-person"></i> ${crm.esc(c.AssignedToName || '—')}</span><span>${c.DaysInPipeline}d</span></div>
+            </div>`;
+        }
+
+        function loadBoard() {
+            $.getJSON('/Lead/BoardData', { assignedTo: $('#fOwner').val(), loanTypeId: $('#fLoanType').val() }).then(d => {
+                $('#board').html(d.stages.map(s => {
+                    const cards = d.cards.filter(c => c.Stage === s);
+                    const sum = cards.reduce((a, c) => a + c.RequiredAmount, 0);
+                    return `<div class="board-col" data-stage="${crm.esc(s)}">
+                        <div class="col-hd"><div class="d-flex justify-content-between"><span class="nm">${crm.esc(s)}</span><span class="badge text-bg-light">${cards.length}</span></div>
+                        <div class="sm">Total: <b>${crm.short(sum)}</b></div></div>
+                        <div class="col-body">${cards.map(card).join('') || '<div class="text-center small text-muted py-3">No leads</div>'}</div>
+                    </div>`;
+                }).join(''));
+            });
+        }
+
+        $('#board')
+            .on('dragstart', '.deal-card', function (e) {
+                dragId = $(this).data('id'); dragFrom = $(this).data('stage');
+                $(this).addClass('dragging');
+                e.originalEvent.dataTransfer.effectAllowed = 'move';
+                e.originalEvent.dataTransfer.setData('text/plain', dragId);
+            })
+            .on('dragend', '.deal-card', function () { $(this).removeClass('dragging'); $('.board-col').removeClass('drag-over'); })
+            .on('dragover', '.board-col', function (e) { e.preventDefault(); $(this).addClass('drag-over'); })
+            .on('dragleave', '.board-col', function (e) { if (!this.contains(e.originalEvent.relatedTarget)) $(this).removeClass('drag-over'); })
+            .on('drop', '.board-col', function (e) {
+                e.preventDefault();
+                $(this).removeClass('drag-over');
+                const to = $(this).data('stage');
+                if (!dragId || to === dragFrom) return;
+                // optimistic move, reload either way to keep totals right
+                $(this).find('.col-body').prepend($(`.deal-card[data-id=${dragId}]`));
+                crm.changeStage(dragId, to, loadBoard, loadBoard);
+            });
+
+        $.when(crm.fill('#fOwner', '/Lookup/Users', 'All owners'), crm.fill('#fLoanType', '/Lookup/LoanTypes', 'All loan types')).then(loadBoard);
+        $('#fOwner, #fLoanType').on('change', loadBoard);
+    </script>
+}

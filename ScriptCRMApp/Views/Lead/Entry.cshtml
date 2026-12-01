@@ -1,0 +1,80 @@
+@{
+    long id = (long)ViewBag.Id;
+    ViewData["Title"] = id > 0 ? "Edit lead" : "Create lead";
+    string backTo = id > 0 ? "/Lead/Detail/" + id : "/Lead/Index";
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="@backTo" data-back="@backTo"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi bi-person-plus me-2"></i>@ViewData["Title"]</h1>
+        <div class="sub">Step 1 · customer details and loan requirement</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card" id="frmLead" autocomplete="off">
+    <div class="bd">
+        <input type="hidden" name="LeadId" value="@id" />
+        <div class="photo-field mb-3" data-photo>
+            <div class="photo-preview avatar lg"><i class="bi bi-person"></i></div>
+            <div>
+                <div class="fw-semibold small">Customer photo <span class="text-muted fw-normal">(optional)</span></div>
+                <div class="d-flex flex-wrap gap-2 mt-1">
+                    <label class="btn btn-ghost btn-sm mb-0"><i class="bi bi-camera"></i> <span data-photo-label>Upload photo</span>
+                        <input type="file" accept="image/jpeg,image/png,image/webp" hidden /></label>
+                    <button type="button" class="btn btn-ghost btn-sm" data-photo-remove hidden><i class="bi bi-trash"></i> Remove</button>
+                </div>
+                <div class="form-text mt-1">JPG, PNG or WEBP · up to 5 MB</div>
+            </div>
+            <input type="hidden" name="removePhoto" value="false" />
+        </div>
+        <div class="form-section">Customer</div>
+        <div class="row g-3">
+            <div class="col-md-4"><label class="form-label req">Customer name</label><input class="form-control" name="CustomerName" maxlength="150" required autofocus /></div>
+            <div class="col-md-2"><label class="form-label req">Mobile</label><input class="form-control" name="Mobile" maxlength="15" inputmode="numeric" required /></div>
+            <div class="col-md-2"><label class="form-label">Alternate mobile</label><input class="form-control" name="AltMobile" maxlength="15" /></div>
+            <div class="col-md-4"><label class="form-label">Email</label><input type="email" class="form-control" name="Email" maxlength="100" /></div>
+            <div class="col-md-2"><label class="form-label">Date of birth</label><input type="date" class="form-control" name="DOB" /></div>
+            <div class="col-md-2"><label class="form-label">Gender</label><select class="form-select" name="Gender"><option value="">-</option><option>Male</option><option>Female</option><option>Other</option></select></div>
+            <div class="col-md-8"><label class="form-label req">Address</label><input class="form-control" name="Address" maxlength="300" required /></div>
+            <div class="col-md-4"><label class="form-label">City</label><input class="form-control" name="City" maxlength="80" /></div>
+            <div class="col-md-4"><label class="form-label">State</label><input class="form-control" name="State" maxlength="80" /></div>
+            <div class="col-md-4"><label class="form-label">Pincode</label><input class="form-control" name="Pincode" maxlength="10" /></div>
+        </div>
+        <div class="form-section mt-4">Loan requirement</div>
+        <div class="row g-3">
+            <div class="col-md-3"><label class="form-label">Loan type</label><select class="form-select" name="LoanTypeId" data-lookup="/Lookup/LoanTypes"></select></div>
+            <div class="col-md-3"><label class="form-label">Required amount (₹)</label><input type="number" min="0" step="1000" class="form-control" name="RequiredAmount" /></div>
+            <div class="col-md-2"><label class="form-label">Tenure (months)</label><input type="number" min="0" max="480" class="form-control" name="TenureMonths" /></div>
+            <div class="col-md-4"><label class="form-label">Purpose</label><input class="form-control" name="Purpose" maxlength="200" /></div>
+            <div class="col-md-3"><label class="form-label">Employment type</label><select class="form-select" name="EmploymentType"><option value="">-</option><option>Salaried</option><option>Self-Employed</option><option>Business</option><option>Professional</option></select></div>
+            <div class="col-md-5"><label class="form-label">Employer / business name</label><input class="form-control" name="EmployerName" maxlength="150" /></div>
+            <div class="col-md-4"><label class="form-label">Monthly income (₹)</label><input type="number" min="0" class="form-control" name="MonthlyIncome" /></div>
+        </div>
+        <div class="form-section mt-4">Ownership</div>
+        <div class="row g-3">
+            <div class="col-md-2"><label class="form-label">Lead date</label><input type="date" class="form-control" name="LeadDate" /></div>
+            <div class="col-md-3"><label class="form-label">Lead source</label><select class="form-select" name="LeadSource"><option value="">-</option><option>Walk-in</option><option>Referral</option><option>Website</option><option>Social Media</option><option>Campaign</option><option>Connector / DSA</option><option>Existing Customer</option><option>Cold Call</option></select></div>
+            <div class="col-md-2"><label class="form-label">Priority</label><select class="form-select" name="Priority"><option>Hot</option><option selected>Warm</option><option>Cold</option></select></div>
+            <div class="col-md-2"><label class="form-label">Lead owner</label><select class="form-select" name="AssignedTo" data-lookup="/Lookup/Users"></select></div>
+            @if (id > 0)
+            {
+                <div class="col-md-3"><label class="form-label">Next follow-up</label><input type="datetime-local" class="form-control" name="NextFollowUp" disabled />
+                    <div class="form-text"><a href="/Followup/Lead/@id">Manage follow-ups</a></div></div>
+            }
+            else
+            {
+                <div class="col-md-3"><label class="form-label">First follow-up</label><input type="datetime-local" class="form-control" name="NextFollowUp" />
+                    <div class="form-text">Creates a call follow-up for this lead</div></div>
+            }
+            <div class="col-12"><label class="form-label">Remarks</label><textarea class="form-control" name="Remarks" rows="2" maxlength="500"></textarea></div>
+        </div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="@backTo" data-back="@backTo">Cancel</a>
+        <button type="submit" class="btn btn-crm"><i class="bi bi-check-lg"></i> Save lead</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>crm.initLeadForm(@id);</script>
+}

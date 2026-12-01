@@ -1,0 +1,53 @@
+@{
+    long leadId = (long)ViewBag.LeadId;
+    string leadText = ViewBag.LeadText;
+    ViewData["Title"] = "Verification & Eligibility";
+    string backTo = leadId > 0 ? "/Lead/Detail/" + leadId : "/Verification/Index";
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="@backTo" data-back="@backTo"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi bi-shield-check me-2"></i>Verification &amp; Eligibility</h1>
+        <div class="sub">Step 2 · KYC checks and FOIR-based eligibility</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card" id="frmVerify" autocomplete="off">
+    <div class="bd">
+        <div class="mb-3 lead-pick" style="max-width:560px"><label class="form-label req">Lead</label><select class="form-select" name="LeadId"></select></div>
+        <div class="mb-3 lead-fixed fw-semibold"></div>
+        <div class="form-section">KYC</div>
+        <div class="row g-3 align-items-end">
+            <div class="col-md-4"><label class="form-label">PAN no</label><input class="form-control text-uppercase" name="PanNo" maxlength="10" placeholder="ABCDE1234F" /></div>
+            <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" name="PanVerified" id="vPan" /><label class="form-check-label" for="vPan">Verified</label></div></div>
+            <div class="col-md-4"><label class="form-label">Aadhaar (last 4 digits)</label><input class="form-control" name="AadhaarLast4" maxlength="4" inputmode="numeric" /></div>
+            <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" name="AadhaarVerified" id="vAad" /><label class="form-check-label" for="vAad">Verified</label></div></div>
+            <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" name="AddressVerified" id="vAdd" /><label class="form-check-label" for="vAdd">Address verified</label></div></div>
+            <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" name="EmploymentVerified" id="vEmp" /><label class="form-check-label" for="vEmp">Employment / business verified</label></div></div>
+        </div>
+        <div class="form-section mt-4">Eligibility (FOIR method)</div>
+        <div class="row g-3">
+            <div class="col-md-2"><label class="form-label">CIBIL score</label><input type="number" min="300" max="900" class="form-control" name="CibilScore" /></div>
+            <div class="col-md-2"><label class="form-label">Net monthly income</label><input type="number" min="0" class="form-control" name="MonthlyIncome" /></div>
+            <div class="col-md-2"><label class="form-label">Existing EMIs / month</label><input type="number" min="0" class="form-control" name="ExistingEmi" /></div>
+            <div class="col-md-2"><label class="form-label">FOIR %</label><input type="number" min="0" max="100" step="0.5" class="form-control" name="FoirPct" /></div>
+            <div class="col-md-2"><label class="form-label">Assumed ROI %</label><input type="number" min="0" max="50" step="0.05" class="form-control" name="RoiAssumed" /></div>
+            <div class="col-md-2"><label class="form-label">Tenure (months)</label><input type="number" min="0" max="480" class="form-control" name="TenureMonths" /></div>
+            <div class="col-md-4"><div class="elig-box"><div class="small text-muted">Eligible loan amount</div><div class="v" id="vEligible">₹0</div><div class="small text-muted" id="vEmiCap">EMI capacity ₹0 / month</div></div></div>
+            <div class="col-md-4"><label class="form-label req">Eligibility status</label>
+                <select class="form-select" name="EligibilityStatus"><option>Pending</option><option>Eligible</option><option>Not Eligible</option></select>
+                <div class="form-text" id="vHint"></div>
+            </div>
+            <div class="col-md-4"><label class="form-label">Remarks</label><textarea class="form-control" name="Remarks" rows="3" maxlength="500"></textarea></div>
+        </div>
+    </div>
+    <div class="entry-actions">
+        <span class="note" id="vBy"></span>
+        <a class="btn btn-ghost" href="@backTo" data-back="@backTo">Cancel</a>
+        <button type="submit" class="btn btn-crm"><i class="bi bi-check-lg"></i> Save verification</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>crm.initVerification(@leadId, @Json.Serialize(leadText));</script>
+}

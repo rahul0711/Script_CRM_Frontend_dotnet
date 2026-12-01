@@ -1,0 +1,67 @@
+@{
+    long id = (long)ViewBag.Id;
+    ViewData["Title"] = id > 0 ? "Edit shift" : "Add shift";
+    string[] days = ScriptCRMApp.Models.HrLists.WeekDays;
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="/Hr/Shift" data-back="/Hr/Shift"><i class="bi bi-chevron-left"></i> Shifts</a>
+        <h1><i class="bi bi-clock-history me-2"></i>@ViewData["Title"]</h1>
+        <div class="sub">Working hours, late-coming grace and half / full-day rules used for attendance</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card narrow" id="frm" autocomplete="off">
+    <div class="bd row g-3">
+        <input type="hidden" name="ShiftId" value="@id" />
+        <div class="col-12"><label class="form-label req">Shift name</label><input class="form-control" name="ShiftName" maxlength="60" required autofocus placeholder="e.g. General, Morning, Night" /></div>
+        <div class="col-md-6"><label class="form-label req">Start time</label><input type="time" class="form-control" name="StartTime" required /></div>
+        <div class="col-md-6"><label class="form-label req">End time</label><input type="time" class="form-control" name="EndTime" required /></div>
+        <div class="col-12 small" id="durHint"></div>
+        <div class="col-md-4"><label class="form-label">Grace (minutes)</label><input type="number" min="0" max="240" class="form-control" name="GraceMinutes" value="15" /></div>
+        <div class="col-md-4"><label class="form-label">Half day below (hrs)</label><input type="number" step="0.25" min="0.25" max="24" class="form-control" name="HalfDayHours" value="4" /></div>
+        <div class="col-md-4"><label class="form-label">Full day at (hrs)</label><input type="number" step="0.25" min="0.25" max="24" class="form-control" name="FullDayHours" value="8" /></div>
+        <div class="col-12 small text-muted">Worked hours below <i>half day</i> = Absent · between half and full = Half day · at or above <i>full day</i> = Present. Coming in after start + grace is marked Late.</div>
+        <div class="col-12">
+            <label class="form-label">Weekly off</label>
+            <div class="d-flex flex-wrap gap-3" id="offDays">
+                @foreach (string d in days)
+                {
+                    <div class="form-check"><input class="form-check-input" type="checkbox" value="@d" id="off@(d)" @(id == 0 && d == "Sunday" ? "checked" : "") /><label class="form-check-label" for="off@(d)">@d</label></div>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="/Hr/Shift" data-back="/Hr/Shift">Cancel</a>
+        <button class="btn btn-crm" type="submit"><i class="bi bi-check-lg"></i> Save</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        const $f = $('#frm');
+        const data = @Json.Serialize((object?)ViewBag.Data);
+        if (data) {
+            crm.populate($f, data);
+            (data.WeeklyOff || '').split(',').filter(Boolean).forEach(d => $('#off' + d).prop('checked', true));
+        }
+
+        function durHint() {
+            const s = $f.find('[name=StartTime]').val(), e = $f.find('[name=EndTime]').val();
+            if (!s || !e) return $('#durHint').empty();
+            const toMin = v => { const [h, m] = v.split(':').map(Number); return h * 60 + m; };
+            let d = toMin(e) - toMin(s); const night = d <= 0; if (night) d += 1440;
+            $('#durHint').html(`<i class="bi bi-clock me-1"></i>Shift length <b>${Math.floor(d / 60)}h ${String(d % 60).padStart(2, '0')}m</b>` + (night ? ' · <span class="text-primary">ends next day (overnight)</span>' : ''));
+        }
+        $f.find('[name=StartTime], [name=EndTime]').on('input change', durHint);
+        durHint();
+
+        $f.on('submit', e => {
+            e.preventDefault();
+            const o = crm.formObj($f);
+            o.WeeklyOff = $('#offDays input:checked').map((i, x) => x.value).get().join(',');
+            crm.save($f, '/Hr/ShiftSave', o, '/Hr/Shift');
+        });
+    </script>
+}

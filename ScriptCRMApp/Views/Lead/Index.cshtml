@@ -1,0 +1,88 @@
+@{
+    ViewData["Title"] = "Leads";
+}
+<div class="page-head">
+    <div>
+        <h1>New Customer / Lead</h1>
+        <div class="sub">Step 1 · capture and qualify loan enquiries</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-ghost" href="/Lead/Board"><i class="bi bi-kanban"></i> Board view</a>
+        <button class="btn btn-crm" onclick="crm.openLeadForm(0)"><i class="bi bi-plus-lg"></i> Create lead</button>
+    </div>
+</div>
+
+<div class="pill-tabs" id="stageTabs"></div>
+
+<div class="grid-filters">
+    <select class="form-select form-select-sm" id="fPriority"><option value="">All priorities</option><option>Hot</option><option>Warm</option><option>Cold</option></select>
+    <select class="form-select form-select-sm" id="fOwner"></select>
+    <input type="date" class="form-control form-control-sm" id="fFrom" title="Lead date from" />
+    <input type="date" class="form-control form-control-sm" id="fTo" title="Lead date to" />
+    <button class="btn btn-sm btn-link" id="btnClear">Clear filters</button>
+</div>
+
+<div id="cards"></div>
+
+@section Scripts {
+    <script>
+        const qs = new URLSearchParams(location.search);
+        let curStage = qs.get('stage') || '';
+        const stages = ['', 'New Lead', 'Verification', 'Documents', 'Bank Application', 'Approved', 'Disbursed', 'Rejected', 'Lost'];
+        const esc = crm.esc;
+
+        function loadTabs() {
+            $.getJSON('/Lead/StageCounts').then(c => {
+                const total = Object.values(c).reduce((a, x) => a + x.Count, 0);
+                $('#stageTabs').html(stages.map(s => `<button data-s="${s}" class="${crm.tone(s)} ${s === curStage ? 'active' : ''}">${s || 'All'}<span class="cnt">${s ? (c[s] ? c[s].Count : 0) : total}</span></button>`).join(''));
+            });
+        }
+        $('#stageTabs').on('click', 'button', function () {
+            curStage = $(this).data('s');
+            $('#stageTabs button').removeClass('active'); $(this).addClass('active');
+            cards.reload();
+        });
+
+        crm.fill('#fOwner', '/Lookup/Users', 'All owners');
+
+        function card(r) {
+            const sub = [r.LeadNo, r.LoanTypeName ? r.LoanTypeName + ' · ' + crm.money(r.RequiredAmount) : crm.money(r.RequiredAmount)].filter(Boolean).join(' · ');
+            return `<div class="rec-card ${r.FollowUpOverdue && !['Disbursed', 'Rejected', 'Lost'].includes(r.Stage) ? 'late' : ''}">
+                <div class="rc-bd">
+                    <div class="rc-hd"><a class="rc-title" href="/Lead/Detail/${r.LeadId}">${esc(r.CustomerName)}</a>${crm.stage(r.Stage)}</div>
+                    <div class="rc-sub">${esc(sub)}${r.City ? ' · ' + esc(r.City) : ''}</div>
+                    <div class="rc-contact">${crm.contactLinks(r.Mobile)}</div>
+                    <div class="rc-meta">
+                        <div>Source: <b>${esc(r.LeadSource || '—')}</b></div>
+                        <div>Date: <b>${esc(r.LeadDate)}</b></div>
+                        <div>Next follow-up: ${r.NextFollowUp ? `<b class="${r.FollowUpOverdue ? 'due-late' : ''}">${r.FollowUpOverdue ? '<i class="bi bi-alarm"></i> ' : ''}${esc(r.NextFollowUp)}</b>` : '<b>—</b>'}</div>
+                    </div>
+                    <div class="rc-chips">
+                        ${r.AssignedToName ? `<span class="rc-chip"><i class="bi bi-person-fill"></i> ${esc(r.AssignedToName)}</span>` : ''}
+                        <span class="rc-chip light">${crm.pri(r.Priority)}</span>
+                    </div>
+                </div>
+                <div class="rc-ft">
+                    <a class="btn btn-sm btn-outline-info" href="/Followup/Lead/${r.LeadId}" title="Follow-ups"><i class="bi bi-chat-dots-fill"></i></a>
+                    <a class="btn btn-sm btn-outline-primary" href="/Lead/Detail/${r.LeadId}"><i class="bi bi-file-earmark-text-fill"></i> Details</a>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="crm.go('/Task/Entry?leadId=${r.LeadId}')" title="Assign task"><i class="bi bi-person-check"></i></button>
+                    <button class="btn btn-sm btn-outline-warning" onclick="crm.openLeadForm(${r.LeadId})" title="Edit"><i class="bi bi-pencil-square"></i></button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="delLead(${r.LeadId})" title="Delete"><i class="bi bi-trash"></i></button>
+                </div>
+            </div>`;
+        }
+
+        const cards = crm.cardGrid({
+            el: '#cards', url: '/Lead/LeadGetData', card, search: qs.get('q') || '',
+            placeholder: 'Search name, mobile, lead no, city…', empty: 'No leads found', emptyIcon: 'bi-person-plus',
+            data: () => ({ stage: curStage, priority: $('#fPriority').val(), assignedTo: $('#fOwner').val(), fromDate: $('#fFrom').val(), toDate: $('#fTo').val() })
+        });
+
+        function reloadAll() { cards.reload(true); loadTabs(); }
+        function delLead(id) { crm.confirmPost('Delete this lead?', '/Lead/LeadDelete', { id }).then(reloadAll); }
+
+        $('#fPriority, #fOwner, #fFrom, #fTo').on('change', () => cards.reload());
+        $('#btnClear').on('click', () => { $('#fPriority,#fOwner,#fFrom,#fTo').val(''); cards.setSearch(''); });
+        loadTabs();
+    </script>
+}

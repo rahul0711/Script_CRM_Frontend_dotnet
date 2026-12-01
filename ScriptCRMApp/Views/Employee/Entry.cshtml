@@ -1,0 +1,98 @@
+@using ScriptCRMApp.Models
+@{
+    int id = (int)ViewBag.Id;
+    ViewData["Title"] = id > 0 ? "Edit employee" : "Add employee";
+    string backTo = id > 0 ? "/Employee/Details/" + id : "/Employee/Index";
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="@backTo" data-back="@backTo"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi bi-person-badge me-2"></i>@ViewData["Title"]</h1>
+        <div class="sub">Personal, job, statutory and bank details</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card" id="frmEmployee" autocomplete="off">
+    <div class="bd">
+        <input type="hidden" name="EmployeeId" value="@id" />
+
+        <div class="photo-field mb-3" data-photo>
+            <div class="photo-preview avatar lg"><i class="bi bi-person"></i></div>
+            <div>
+                <div class="fw-semibold small">Profile photo <span class="text-muted fw-normal">(optional)</span></div>
+                <div class="d-flex flex-wrap gap-2 mt-1">
+                    <label class="btn btn-ghost btn-sm mb-0"><i class="bi bi-camera"></i> <span data-photo-label>Upload photo</span>
+                        <input type="file" accept="image/jpeg,image/png,image/webp" hidden /></label>
+                    <button type="button" class="btn btn-ghost btn-sm" data-photo-remove hidden><i class="bi bi-trash"></i> Remove</button>
+                </div>
+                <div class="form-text mt-1">JPG, PNG or WEBP · up to 5 MB</div>
+            </div>
+            <input type="hidden" name="removePhoto" value="false" />
+        </div>
+
+        <div class="form-section">Basic details</div>
+        <div class="row g-3 mb-3">
+            <div class="col-md-2"><label class="form-label">Employee code</label><input class="form-control text-uppercase" name="EmpCode" maxlength="20" placeholder="Auto" /></div>
+            <div class="col-md-4"><label class="form-label req">Employee name</label><input class="form-control" name="EmployeeName" maxlength="100" required autofocus /></div>
+            <div class="col-md-3"><label class="form-label">Father / spouse name</label><input class="form-control" name="FatherName" maxlength="100" /></div>
+            <div class="col-md-3"><label class="form-label">Gender</label><select class="form-select" name="Gender"><option value="">--</option><option>Male</option><option>Female</option><option>Other</option></select></div>
+            <div class="col-md-3"><label class="form-label">Date of birth</label><input type="date" class="form-control" name="DOB" /></div>
+            <div class="col-md-3"><label class="form-label">Blood group</label><select class="form-select" name="BloodGroup"><option value="">--</option>@foreach (string g in new[] { "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-" }){<option>@g</option>}</select></div>
+            <div class="col-md-3"><label class="form-label">Marital status</label><select class="form-select" name="MaritalStatus"><option value="">--</option><option>Single</option><option>Married</option><option>Divorced</option><option>Widowed</option></select></div>
+        </div>
+
+        <div class="form-section">Contact</div>
+        <div class="row g-3 mb-3">
+            <div class="col-md-3"><label class="form-label req">Mobile</label><input class="form-control" name="Mobile" maxlength="10" inputmode="numeric" pattern="\d{10}" title="10-digit mobile number" required /></div>
+            <div class="col-md-3"><label class="form-label">Alternate mobile</label><input class="form-control" name="AltMobile" maxlength="20" /></div>
+            <div class="col-md-6"><label class="form-label">Email</label><input type="email" class="form-control" name="Email" maxlength="100" /></div>
+            <div class="col-md-6"><label class="form-label">Address</label><input class="form-control" name="Address" maxlength="300" /></div>
+            <div class="col-md-2"><label class="form-label">City</label><input class="form-control" name="City" maxlength="60" /></div>
+            <div class="col-md-2"><label class="form-label">State</label><input class="form-control" name="State" maxlength="60" /></div>
+            <div class="col-md-2"><label class="form-label">Pincode</label><input class="form-control" name="Pincode" maxlength="10" inputmode="numeric" /></div>
+            <div class="col-md-3"><label class="form-label">Emergency contact name</label><input class="form-control" name="EmergencyName" maxlength="100" /></div>
+            <div class="col-md-3"><label class="form-label">Emergency contact mobile</label><input class="form-control" name="EmergencyMobile" maxlength="20" /></div>
+        </div>
+
+        <div class="form-section">Job</div>
+        <div class="row g-3 mb-3">
+            <div class="col-md-3"><label class="form-label">Department</label><select class="form-select" name="DepartmentId" data-lookup="/Lookup/Departments"></select></div>
+            <div class="col-md-3"><label class="form-label">Designation</label><select class="form-select" name="DesignationId" data-lookup="/Lookup/Designations"></select></div>
+            <div class="col-md-3"><label class="form-label">Unit</label><select class="form-select" name="UnitId" data-lookup="/Lookup/Units"></select></div>
+            <div class="col-md-3"><label class="form-label">Shift</label><select class="form-select" name="ShiftId" data-lookup="/Lookup/Shifts"></select></div>
+            <div class="col-md-4"><label class="form-label">Reporting to</label><select class="form-select" name="ReportingTo"></select></div>
+            <div class="col-md-2"><label class="form-label req">Employment type</label><select class="form-select" name="EmploymentType">@foreach (string t in HrLists.EmploymentTypes){<option>@t</option>}</select></div>
+            <div class="col-md-2"><label class="form-label req">Date of joining</label><input type="date" class="form-control" name="DateOfJoining" required /></div>
+            <div class="col-md-2"><label class="form-label req">Status</label><select class="form-select" name="Status">@foreach (string s in HrLists.Statuses){<option>@s</option>}</select></div>
+            <div class="col-md-2 emp-dol"><label class="form-label">Date of leaving</label><input type="date" class="form-control" name="DateOfLeaving" /></div>
+        </div>
+
+        <div class="form-section">Statutory &amp; bank</div>
+        <div class="row g-3 mb-3">
+            <div class="col-md-3"><label class="form-label">Aadhaar no</label><input class="form-control" name="AadhaarNo" maxlength="14" inputmode="numeric" /></div>
+            <div class="col-md-3"><label class="form-label">PAN</label><input class="form-control text-uppercase" name="PanNo" maxlength="10" /></div>
+            <div class="col-md-3"><label class="form-label">UAN (PF)</label><input class="form-control" name="UanNo" maxlength="20" /></div>
+            <div class="col-md-3"><label class="form-label">ESIC no</label><input class="form-control" name="EsicNo" maxlength="20" /></div>
+            <div class="col-md-4"><label class="form-label">Bank name</label><input class="form-control" name="BankName" maxlength="100" /></div>
+            <div class="col-md-4"><label class="form-label">Account no</label><input class="form-control" name="BankAccountNo" maxlength="30" /></div>
+            <div class="col-md-4"><label class="form-label">IFSC</label><input class="form-control text-uppercase" name="IfscCode" maxlength="15" /></div>
+        </div>
+
+  <div class="form-section">Employee Login Details</div>
+        <div class="row g-3 mb-3">
+            <div class="col-md-3"><label class="form-label">UserName</label><input class="form-control" name="UserName" maxlength="100" /></div>
+            <div class="col-md-3"><label class="form-label">Password</label><input class="form-control" name="Password" type="password" maxlength="100" /></div>
+        </div>
+        <div class="row g-3">
+            <div class="col-12"><label class="form-label">Remarks</label><textarea class="form-control" name="Remarks" maxlength="500" rows="2"></textarea></div>
+        </div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="@backTo" data-back="@backTo">Cancel</a>
+        <button class="btn btn-crm" type="submit"><i class="bi bi-check-lg"></i> Save employee</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>hr.initEmployeeForm(@id);</script>
+}

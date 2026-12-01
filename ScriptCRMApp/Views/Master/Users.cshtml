@@ -1,0 +1,27 @@
+@{
+    ViewData["Title"] = "Users";
+}
+<div class="page-head">
+    <div><h1>Users</h1><div class="sub">People who can sign in and own leads (Admin only can add / edit)</div></div>
+    <button class="btn btn-crm" onclick="edit(null)"><i class="bi bi-plus-lg"></i> Add user</button>
+</div>
+<div class="crm-card"><div class="bd">
+    <table id="grid" class="table table-sm w-100">
+        <thead><tr><th>Name</th><th>Login ID</th><th>Role</th><th>Mobile</th><th>Email</th><th>Status</th><th></th></tr></thead>
+    </table>
+</div></div>
+
+
+@section Scripts {
+    <script>
+        const dt = crm.grid('#grid', '/Master/UserGetData', [
+            { data: 'UserName', className: 'fw-semibold' },
+            { data: 'LoginId' },
+            { data: 'Role' },
+            { data: 'Mobile' }, { data: 'Email' },
+            { data: 'IsActive', render: d => d ? '<span class="badge-stage st-approved">Active</span>' : '<span class="badge-stage st-lost">Inactive</span>' },
+            { data: null, orderable: false, className: 'text-end row-actions', render: () => `<button class="btn btn-sm btn-ghost" onclick="edit(this)"><i class="bi bi-pencil"></i></button>` }
+        ]);
+        function edit(el) { const r = el ? dt.row($(el).closest('tr')).data() : null; crm.go('/Master/UserEntry' + (r ? '/' + r.UserId : '')); }
+    </script>
+}

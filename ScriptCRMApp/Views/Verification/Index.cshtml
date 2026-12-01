@@ -1,0 +1,56 @@
+@{
+    ViewData["Title"] = "Verification & Eligibility";
+}
+<div class="page-head">
+    <div>
+        <h1>Customer Verification &amp; Eligibility</h1>
+        <div class="sub">Step 2 · KYC checks, CIBIL and FOIR-based loan eligibility</div>
+    </div>
+    <button class="btn btn-crm" onclick="crm.openVerification(0, '', reload)"><i class="bi bi-shield-check"></i> Verify a lead</button>
+</div>
+
+<div class="stage-tabs" id="tabs">
+    <button class="active" data-s="">All</button>
+    <button data-s="Pending">Pending</button>
+    <button data-s="Eligible">Eligible</button>
+    <button data-s="Not Eligible">Not eligible</button>
+</div>
+
+<div class="crm-card">
+    <div class="bd">
+        <table id="grid" class="table table-sm w-100">
+            <thead>
+                <tr><th>Lead no</th><th>Customer</th><th>Mobile</th><th>Loan type</th><th class="text-end">Required</th><th>PAN</th><th>CIBIL</th>
+                    <th>FOIR</th><th class="text-end">Eligible amount</th><th>Eligibility</th><th>Stage</th><th>Verified on</th><th></th></tr>
+            </thead>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let st = '';
+        const dt = crm.grid('#grid', '/Verification/VerificationGetData', [
+            { data: 'LeadNo', render: (d, t, r) => crm.leadLink(r.LeadId, d) },
+            { data: 'CustomerName', render: (d, t, r) => crm.leadLink(r.LeadId, d) },
+            { data: 'Mobile' },
+            { data: 'LoanTypeName' },
+            { data: 'RequiredAmount', className: 'text-end amt', render: d => crm.money(d) },
+            { data: 'PanNo' },
+            { data: 'CibilScore', render: d => d ? `<b class="${d >= 750 ? 'text-success' : d >= 650 ? 'text-warning' : 'text-danger'}">${d}</b>` : '—' },
+            { data: 'FoirPct', render: d => d ? d + '%' : '—' },
+            { data: 'EligibleAmount', className: 'text-end amt', render: (d, t, r) => d ? `<span class="${d >= r.RequiredAmount ? 'text-success' : 'text-warning'} fw-semibold">${crm.money(d)}</span>` : '—' },
+            { data: 'EligibilityStatus', render: d => crm.status(d) },
+            { data: 'Stage', render: d => crm.stage(d) },
+            { data: 'VerifiedOn' },
+            {
+                data: null, orderable: false, className: 'text-end text-nowrap row-actions',
+                render: (d, t, r) => `<button class="btn btn-sm btn-crm-outline" onclick="verifyRow(this)"><i class="bi bi-shield-check"></i> ${r.VerifiedOn ? 'Update' : 'Verify'}</button>`
+            }
+        ], { data: () => ({ status: st }) });
+
+        function verifyRow(el) { const r = dt.row($(el).closest('tr')).data(); crm.openVerification(r.LeadId, r.LeadNo + ' - ' + r.CustomerName, reload); }
+        function reload() { dt.ajax.reload(null, false); }
+        $('#tabs').on('click', 'button', function () { st = $(this).data('s'); $('#tabs button').removeClass('active'); $(this).addClass('active'); dt.ajax.reload(); });
+    </script>
+}

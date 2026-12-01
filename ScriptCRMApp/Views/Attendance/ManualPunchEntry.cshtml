@@ -1,0 +1,69 @@
+@{
+    ViewData["Title"] = "Add manual punch";
+    string type = (string)ViewBag.Type;
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="/Attendance/ManualPunch" data-back="/Attendance/ManualPunch"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi bi-fingerprint me-2"></i>Add manual punch</h1>
+        <div class="sub">Enter the In time, the Out time, or both, for one employee and day</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card narrow" id="frm" autocomplete="off">
+    <div class="bd">
+        <div class="row g-3">
+            <div class="col-md-8"><label class="form-label req">Employee</label><select class="form-select" name="employeeId" data-placeholder="Search employee by name or code…"></select></div>
+            <div class="col-md-4"><label class="form-label req">Date</label><input type="date" class="form-control" name="punchDate" value="@ViewBag.Date" max="@DateTime.Today.ToString("yyyy-MM-dd")" required /></div>
+        </div>
+
+        <div class="fu-item mt-3 mb-0" id="dayBox" style="display:none"></div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-6"><label class="form-label @(type == "In" ? "req" : "")">In time</label><input type="time" class="form-control" name="inTime" @(type == "In" ? "required" : "") /></div>
+            <div class="col-6"><label class="form-label @(type == "Out" ? "req" : "")">Out time</label><input type="time" class="form-control" name="outTime" @(type == "Out" ? "required" : "") /></div>
+            <div class="col-12"><label class="form-label req">Reason</label>
+                <input class="form-control" name="reason" maxlength="300" required list="reasons" placeholder="Why is this punch entered by hand?" />
+                <datalist id="reasons"><option>Forgot to punch</option><option>Biometric device not working</option><option>On client visit / field work</option><option>Work from home</option><option>Card / finger not reading</option></datalist>
+            </div>
+        </div>
+    </div>
+    <div class="entry-actions">
+        <span class="note"><i class="bi bi-info-circle"></i> Saved with your name; shown as (M) in reports</span>
+        <a class="btn btn-ghost" href="/Attendance/ManualPunch" data-back="/Attendance/ManualPunch">Cancel</a>
+        <button class="btn btn-crm" type="submit"><i class="bi bi-check-lg"></i> Save punch</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script src="~/js/attendance.js" asp-append-version="true"></script>
+    <script>
+        const $f = $('#frm'), $emp = $f.find('[name=employeeId]'), $date = $f.find('[name=punchDate]');
+        crm.picker($emp, '/Lookup/Employees');
+        const EMP = @((int)ViewBag.EmployeeId);
+        if (EMP) crm.setPicked($emp, EMP, @Json.Serialize((string)ViewBag.EmployeeText));
+
+        // show what is already recorded for that employee-day
+        function loadDay() {
+            const id = $emp.val(), d = $date.val();
+            if (!id || !d) return $('#dayBox').hide();
+            $.getJSON('/Attendance/DayPunches', { employeeId: id, date: d }).then(r => {
+                if (!r.success) return $('#dayBox').hide();
+                const a = r.data;
+                $('#dayBox').show().html(`<div class="flex-grow-1">
+                    <div class="d-flex justify-content-between flex-wrap gap-2"><b>${crm.esc(a.DateText)}</b>${att.badge(a.Status)}</div>
+                    <div class="small text-muted">Shift: ${crm.esc(r.shift)}${a.Holiday ? ' · Holiday: ' + crm.esc(a.Holiday) : ''}</div>
+                    <div class="small mt-1">${a.Punches ? 'Punches recorded: <b>' + crm.esc(a.PunchList) + '</b>' : 'No punches recorded for this day.'}</div></div>`);
+            });
+        }
+        $emp.on('change', loadDay); $date.on('change', loadDay);
+        loadDay();
+
+        $f.on('submit', function (e) {
+            e.preventDefault();
+            const o = crm.formObj($f);
+            o.employeeId = $emp.val() || 0;
+            crm.save($f, '/Attendance/ManualPunchSave', o, '/Attendance/ManualPunch');
+        });
+    </script>
+}

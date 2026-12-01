@@ -1,0 +1,44 @@
+@{
+    long id = (long)ViewBag.Id;
+    long applicationId = (long)ViewBag.ApplicationId;
+    ViewData["Title"] = id > 0 ? "Edit disbursement" : "Record disbursement";
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="/Disbursement/Index" data-back="/Disbursement/Index"><i class="bi bi-chevron-left"></i> Back</a>
+        <h1><i class="bi bi-cash-coin me-2"></i>@ViewData["Title"]</h1>
+        <div class="sub">Step 6 · loan paid out by the lender, and your commission</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card" id="frmDisburse" autocomplete="off">
+    <div class="bd">
+        <input type="hidden" name="DisbursementId" value="@id" />
+        <div class="mb-3 app-pick" style="max-width:720px"><label class="form-label req">Approved application</label><select class="form-select" name="ApplicationId"></select></div>
+        <div class="row g-2 mb-3 text-center small" id="dsInfo"></div>
+        <div class="form-section">Disbursement</div>
+        <div class="row g-3">
+            <div class="col-md-4"><label class="form-label req">Disbursement date</label><input type="date" class="form-control" name="DisbursementDate" required /></div>
+            <div class="col-md-4"><label class="form-label req">Disbursed amount (₹)</label><input type="number" min="0" class="form-control" name="DisbursedAmount" required /></div>
+            <div class="col-md-4"><label class="form-label">Loan account no</label><input class="form-control" name="LoanAccountNo" maxlength="50" /></div>
+            <div class="col-md-4"><label class="form-label">UTR / cheque no</label><input class="form-control" name="UtrNo" maxlength="50" /></div>
+            <div class="col-md-4"><label class="form-label">EMI amount (₹)</label><input type="number" min="0" class="form-control" name="EmiAmount" /></div>
+            <div class="col-md-4"><label class="form-label">EMI start date</label><input type="date" class="form-control" name="EmiStartDate" /></div>
+        </div>
+        <div class="form-section mt-4">Commission (payout from lender)</div>
+        <div class="row g-3">
+            <div class="col-md-4"><label class="form-label">Commission %</label><input type="number" min="0" max="10" step="0.001" class="form-control" name="CommissionPct" /></div>
+            <div class="col-md-4"><label class="form-label">Commission amount (₹)</label><input type="number" min="0" step="0.01" class="form-control" name="CommissionAmount" /></div>
+            <div class="col-md-4"><label class="form-label">Commission status</label><select class="form-select" name="CommissionStatus"><option>Pending</option><option>Received</option></select></div>
+            <div class="col-12"><label class="form-label">Remarks</label><input class="form-control" name="Remarks" maxlength="500" /></div>
+        </div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="/Disbursement/Index" data-back="/Disbursement/Index">Cancel</a>
+        <button type="submit" class="btn btn-crm" style="background:#00bda5;border-color:#00bda5"><i class="bi bi-check-lg"></i> Save disbursement</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>crm.initDisbursement({ disbursementId: @id, applicationId: @applicationId });</script>
+}

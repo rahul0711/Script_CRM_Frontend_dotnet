@@ -1,0 +1,85 @@
+@{
+    ViewData["Title"] = "Client visit";
+}
+<div class="page-head">
+    <div><h1>Client Visit</h1><div class="sub">Visits made by employees – client, contact person, result and discussion</div></div>
+    <button class="btn btn-crm" onclick="crm.go('/ClientVisit/Entry')"><i class="bi bi-plus-lg"></i> Log Visit</button>
+</div>
+
+<div class="crm-card">
+    <div class="bd">
+        <div class="row g-2 align-items-end mb-2">
+            <div class="col-6 col-md-2"><label class="form-label">From date</label><input type="date" class="form-control form-control-sm" id="fFrom" /></div>
+            <div class="col-6 col-md-2"><label class="form-label">To date</label><input type="date" class="form-control form-control-sm" id="fTo" /></div>
+            <div class="col-md-4"><label class="form-label">Employee</label><select class="form-select form-select-sm" id="fEmp" data-placeholder="All Employees"></select></div>
+            <div class="col-md-3"><label class="form-label">Lead</label>
+                <select class="form-select form-select-sm" id="fLead">
+                    <option value="">All Visits</option><option value="linked">Linked to a lead</option><option value="notlinked">Not linked to a lead</option>
+                </select>
+            </div>
+        </div>
+        <table id="grid" class="table table-sm w-100">
+            <thead><tr><th>Sr No</th><th>Visit Date</th><th>Employee</th><th>Client</th><th>Contact</th><th>Status</th><th>Remarks</th><th>Photo / Map</th><th>Source</th><th>Lead</th><th></th></tr></thead>
+        </table>
+    </div>
+</div>
+
+@* large view of a visit photo *@
+<div class="modal fade" id="photoModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="photoTitle">Visit photo</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body text-center p-2"><img id="photoBig" alt="Visit photo" style="max-width:100%;max-height:75vh;border-radius:6px" /></div>
+</div></div></div>
+
+@section Scripts {
+    <script>
+        const esc = crm.esc;
+        const d = new Date(), pad = n => String(n).padStart(2, '0');
+        $('#fFrom').val(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`);
+        $('#fTo').val(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+        const $emp = $('#fEmp');
+        crm.picker($emp, '/Lookup/Employees', null, { all: true });
+
+        // colour of the status badge by meaning
+        const TONE = { 'Interested': 't-teal', 'Converted': 't-green', 'Follow-up Required': 't-amber', 'Demo Scheduled': 't-indigo', 'Quotation Sent': 't-purple',
+                       'Documents Collected': 't-sky', 'Not Interested': 't-red', 'Client Not Available': 't-grey' };
+        const badge = s => s ? `<span class="att-code ${TONE[s] || 't-slate'}" style="white-space:nowrap">${esc(s)}</span>` : '';
+
+        const dt = crm.grid('#grid', '/ClientVisit/VisitGetData', [
+            { data: null, orderable: false, render: (x, t, r, meta) => meta.row + meta.settings._iDisplayStart + 1 },
+            { data: 'VisitDate', className: 'text-nowrap' },
+            { data: 'EmployeeName', render: (v, t, r) => `<a href="/Employee/Details/${r.EmployeeId}" class="text-reset">${esc(v)}</a>` },
+            { data: 'ClientName', orderable: false, render: (v, t, r) => `<b class="d-inline-block" style="min-width:150px">${esc(v)}</b>` + (r.Address ? `<div class="small text-muted">${esc(r.Address)}</div>` : '')
+                + (r.LeadId ? `<div class="small"><i class="bi bi-link-45deg"></i> <a href="/Lead/Detail/${r.LeadId}">${esc(r.LeadText)}</a></div>` : '') },
+            { data: 'ContactPerson', orderable: false, render: (v, t, r) => `${esc(v)}<div class="small">${r.ContactNo ? `<a href="tel:${esc(r.ContactNo)}">${esc(r.ContactNo)}</a>` : ''} ${r.Email ? `<a href="mailto:${esc(r.Email)}" class="text-muted">${esc(r.Email)}</a>` : ''}</div>` },
+            { data: 'VisitStatus', orderable: false, render: v => badge(v) },
+            { data: 'Remarks', orderable: false, render: v => `<span class="d-inline-block" style="min-width:220px;max-width:340px">${esc(v)}</span>` },
+            {
+                data: 'Latitude', orderable: false, className: 'text-nowrap', render: (v, t, r) =>
+                    (r.HasPhoto ? `<img class="visit-thumb" src="/ClientVisit/Photo/${r.VisitId}" alt="photo" title="View photo" onclick="showPhoto(${r.VisitId}, '${esc(r.ClientName).replace(/'/g, '&#39;')}')" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'bi bi-image text-muted',title:'Photo not found'}))">` : '')
+                    + (v && r.Longitude ? `<a class="visit-pin" href="${mapUrl(v, r.Longitude)}" target="_blank" rel="noopener" title="Open in Google Maps: ${esc(v)}, ${esc(r.Longitude)}"><i class="bi bi-geo-alt-fill"></i></a>` : '')
+                    || '<span class="text-muted">—</span>'
+            },
+            { data: 'Source', orderable: false, render: v => `<span class="att-code ${v === 'Mobile' ? 't-indigo' : 't-slate'}"><i class="bi ${v === 'Mobile' ? 'bi-phone' : 'bi-laptop'}"></i> ${esc(v)}</span>` },
+            {
+                data: 'LeadId', orderable: false, className: 'text-nowrap', render: (v, t, r) => v
+                    ? `<a href="/Lead/Detail/${v}" title="${esc(r.LeadText)}">${esc(r.LeadNo || 'Lead #' + v)}</a>`
+                    : `<button class="btn btn-sm btn-outline-primary" onclick="createLead(${r.VisitId})"><i class="bi bi-person-plus"></i> Create Lead</button>`
+            },
+            { data: null, orderable: false, className: 'text-end text-nowrap row-actions', render: (x, t, r) => `
+                <button class="btn btn-sm btn-ghost" title="Edit" onclick="crm.go('/ClientVisit/Entry/${r.VisitId}')"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-sm btn-ghost text-danger" title="Delete" onclick="del(${r.VisitId})"><i class="bi bi-trash"></i></button>` }
+        ], { data: () => ({ fromDate: $('#fFrom').val(), toDate: $('#fTo').val(), employeeId: $emp.val() || 0, lead: $('#fLead').val() }), dt: { pageLength: 10 } });
+
+        function del(id) { crm.confirmPost('Delete this visit?', '/ClientVisit/VisitDelete', { id }).then(() => dt.ajax.reload(null, false)); }
+        function mapUrl(lat, lng) { return `https://www.google.com/maps?q=${encodeURIComponent(lat)},${encodeURIComponent(lng)}`; }
+        function showPhoto(id, name) {
+            $('#photoBig').attr('src', '/ClientVisit/Photo/' + id); $('#photoTitle').html('Visit photo · ' + name);
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('photoModal')).show();
+        }
+        function createLead(id) {
+            crm.confirmPost('Create a lead from this visit (contact person, mobile, email, address)?', '/ClientVisit/CreateLead', { id })
+               .then(r => { dt.ajax.reload(null, false); if (r.id && confirm('Open the lead now?')) location.href = '/Lead/Detail/' + r.id; });
+        }
+        $('#fFrom, #fTo, #fEmp, #fLead').on('change', () => dt.ajax.reload());
+    </script>
+}

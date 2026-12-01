@@ -1,0 +1,156 @@
+@using ScriptCRMApp.Models
+@model TaskModel
+@{
+    ViewData["Title"] = Model.TaskNo;
+    var history = (List<TaskHistoryRow>)ViewBag.History;
+    bool closed = Model.Status is "Completed" or "Cancelled";
+    bool visit = Model.TaskType == TaskLists.ClientVisit;
+    string D(string? v) => string.IsNullOrWhiteSpace(v) ? "—" : v;
+    string Dt(string? v) => DateTime.TryParse(v, out DateTime d) ? d.ToString("dd-MMM-yyyy hh:mm tt") : "—";
+    // (status value, label, icon, css)
+    var actions = closed
+        ? new[] { ("Open", "Reopen", "bi-arrow-counterclockwise", "btn-outline-secondary") }
+        : Model.Status == "Open"
+            ? new[] { ("In Progress", "Start", "bi-play-circle", "btn-outline-primary"), ("Completed", "Complete", "bi-check-circle", "btn-outline-success"),
+                      ("Cancelled", "Cancel task", "bi-x-circle", "btn-outline-danger"), ("Open", "Add note", "bi-chat-left-text", "btn-outline-secondary") }
+            : new[] { ("Completed", "Complete", "bi-check-circle", "btn-outline-success"), ("Cancelled", "Cancel task", "bi-x-circle", "btn-outline-danger"),
+                      ("In Progress", "Progress note", "bi-chat-left-text", "btn-outline-secondary") };
+}
+<div class="mb-2"><a class="back-link" href="/Task/Index" data-back="/Task/Index"><i class="bi bi-chevron-left"></i> Tasks</a></div>
+
+<div class="page-head">
+    <div>
+        <h1 class="d-flex align-items-center gap-2 flex-wrap"><span id="typeBadge"></span> @Model.Title</h1>
+        <div class="sub">@Model.TaskNo · assigned by @D(Model.AssignedByName) on @Model.CreatedOn</div>
+    </div>
+    <div class="d-flex gap-2 align-items-center">
+        <span id="statusBadge"></span>
+        @if (!closed)
+        {
+            <button class="btn btn-ghost" onclick="crm.go('/Task/Entry/@Model.TaskId')"><i class="bi bi-pencil"></i> Edit</button>
+        }
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="crm-card mb-3">
+            <div class="hd"><i class="bi bi-info-circle"></i> Details</div>
+            <div class="bd pt-0">
+                <dl class="prop-list mb-0">
+                    <dt>Assigned to</dt><dd><a href="/Employee/Details/@Model.AssignedTo">@Model.EmployeeName</a> · <a href="tel:@Model.EmployeeMobile">@Model.EmployeeMobile</a></dd>
+                    <dt>Due</dt><dd class="@(Model.IsOverdue ? "due-late" : "")">@Dt(Model.DueDate) @(Model.IsOverdue ? "(overdue)" : "")</dd>
+                    <dt>Priority</dt><dd><i class="bi bi-flag-fill pri-@Model.Priority"></i> @Model.Priority</dd>
+                    <dt>Lead</dt>
+                    <dd>@if (Model.LeadId > 0) { <a href="/Lead/Detail/@Model.LeadId">@Model.LeadText</a> } else { <text>—</text> }</dd>
+                    <dt>Instructions</dt><dd style="white-space:pre-wrap">@D(Model.Description)</dd>
+                    @if (visit)
+                    {
+                        <dt>Visit address</dt><dd>@D(string.Join(", ", new[] { Model.VisitAddress, Model.VisitCity }.Where(s => !string.IsNullOrWhiteSpace(s))))
+                            @if (!string.IsNullOrWhiteSpace(Model.VisitAddress))
+                            {
+                                <a class="small ms-1" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=@Uri.EscapeDataString(Model.VisitAddress + " " + Model.VisitCity)"><i class="bi bi-map"></i> Map</a>
+                            }
+                        </dd>
+                    }
+                    <dt>Contact person</dt><dd>@D(Model.ContactPerson)</dd>
+                    <dt>Contact Mobile No</dt><dd>@if (!string.IsNullOrWhiteSpace(Model.ContactMobile)) { <a href="tel:@Model.ContactMobile">@Model.ContactMobile</a> } else { <text>—</text> }</dd>
+                    <dt>Started</dt><dd>@D(Model.StartedOn)</dd>
+                    <dt>@(Model.Status == "Cancelled" ? "Cancelled" : "Completed")</dt><dd>@D(Model.CompletedOn)</dd>
+                    @if (visit && Model.Status == "Completed")
+                    {
+                        <dt>Check-in / check-out</dt><dd>@Dt(Model.CheckInTime) / @Dt(Model.CheckOutTime)</dd>
+                        <dt>Visit outcome</dt><dd><b>@D(Model.VisitOutcome)</b></dd>
+                    }
+                    @if (closed)
+                    {
+                        <dt>Remarks</dt><dd style="white-space:pre-wrap">@D(Model.CompletionRemarks)</dd>
+                    }
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <form class="crm-card mb-3" id="frmUpdate" autocomplete="off">
+            <div class="hd"><i class="bi bi-arrow-repeat"></i> Update status</div>
+            <div class="bd">
+                <input type="hidden" name="taskId" value="@Model.TaskId" />
+                <div class="d-flex flex-wrap gap-2 mb-3" id="actGroup">
+                    @for (int i = 0; i < actions.Length; i++)
+                    {
+                        var a = actions[i];
+                        <input type="radio" class="btn-check" name="status" id="st@(i)" value="@a.Item1" @(i == 0 ? "checked" : "")>
+                        <label class="btn btn-sm @a.Item4" for="st@(i)"><i class="bi @a.Item3"></i> @a.Item2</label>
+                    }
+                </div>
+                @if (visit)
+                {
+                    <div class="row g-3 mb-3" id="visitDone">
+                        <div class="col-md-4"><label class="form-label req">Check-in</label><input type="datetime-local" class="form-control" name="checkIn" /></div>
+                        <div class="col-md-4"><label class="form-label">Check-out</label><input type="datetime-local" class="form-control" name="checkOut" /></div>
+                        <div class="col-md-4"><label class="form-label req">Visit outcome</label>
+                            <select class="form-select" name="outcome"><option value="">-- Select --</option>@foreach (string o in TaskLists.VisitOutcomes){<option>@o</option>}</select></div>
+                    </div>
+                }
+                <label class="form-label" id="remLbl">Remarks</label>
+                <textarea class="form-control" name="remarks" rows="3" maxlength="1000" placeholder="What was done, result of the visit / call, next step…"></textarea>
+            </div>
+            <div class="entry-actions">
+                <button type="submit" class="btn btn-crm"><i class="bi bi-check-lg"></i> <span id="saveLbl">Save</span></button>
+            </div>
+        </form>
+
+        <div class="crm-card">
+            <div class="hd"><i class="bi bi-clock-history"></i> History</div>
+            <div class="bd">
+                @if (history.Count == 0)
+                {
+                    <div class="empty"><i class="bi bi-clock-history"></i>No updates yet</div>
+                }
+                <div class="timeline">
+                    @foreach (var h in history)
+                    {
+                        <div class="tl-item">
+                            <span class="tl-ic ic-@(h.Status == "Completed" ? "Call" : h.Status == "Cancelled" ? "Stage" : h.Status == "In Progress" ? "Meeting" : "Note")"><i class="bi bi-dot"></i></span>
+                            <div class="tl-hd"><span><span class="hist-st" data-s="@h.Status"></span> · @D(h.UpdatedByName)</span><span>@h.UpdatedOn</span></div>
+                            @if (!string.IsNullOrWhiteSpace(h.Remarks)) { <div class="tl-desc">@h.Remarks</div> }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/task.js" asp-append-version="true"></script>
+    <script>
+        const T = { id: @Model.TaskId, status: @Json.Serialize(Model.Status), type: @Json.Serialize(Model.TaskType), overdue: @(Model.IsOverdue ? "true" : "false"), leadId: @Model.LeadId };
+        $('#typeBadge').html(task.type(T.type));
+        $('#statusBadge').html(task.status(T.status, T.overdue));
+        $('.hist-st').each(function () { $(this).html(crm.status($(this).data('s'))); });
+
+        const $f = $('#frmUpdate');
+        const pad = n => String(n).padStart(2, '0');
+        const nowLocal = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
+        function actToggle() {
+            const v = $f.find('[name=status]:checked').val(), lbl = $f.find('[name=status]:checked + label').text().trim();
+            const closed = T.status === 'Completed' || T.status === 'Cancelled';
+            const needRemarks = v === 'Completed' || v === 'Cancelled' || closed || v === T.status;
+            $('#visitDone').toggle(v === 'Completed');
+            $('#remLbl').toggleClass('req', needRemarks).text(closed ? 'Reason for reopening' : v === T.status ? 'Note' : 'Remarks');
+            $f.find('[name=remarks]').prop('required', needRemarks);
+            $('#saveLbl').text(lbl);
+            if (v === 'Completed' && !$f.find('[name=checkIn]').val()) $f.find('[name=checkIn]').val(nowLocal());
+        }
+        $f.on('change', '[name=status]', actToggle);
+        actToggle();
+
+        $f.on('submit', function (e) {
+            e.preventDefault();
+            crm.save($f, '/Task/TaskUpdate', crm.formObj($f), () => location.reload());
+        });
+    </script>
+}

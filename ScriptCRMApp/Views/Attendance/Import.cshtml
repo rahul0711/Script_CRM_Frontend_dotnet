@@ -1,0 +1,44 @@
+@{
+    ViewData["Title"] = "Import punches";
+}
+<div class="page-head">
+    <div>
+        <a class="back-link" href="/Attendance/Log" data-back="/Attendance/Log"><i class="bi bi-chevron-left"></i> Attendance log</a>
+        <h1><i class="bi bi-upload me-2"></i>Import punches</h1>
+        <div class="sub">Upload the punch export of your biometric device (CSV). Punches already in the system are skipped.</div>
+    </div>
+</div>
+
+<form class="crm-card entry-card narrow" id="frm" enctype="multipart/form-data">
+    <div class="bd">
+        <label class="form-label req">CSV file</label>
+        <input type="file" class="form-control" name="file" accept=".csv,.txt" required />
+        <div class="form-section mt-4">File format</div>
+        <p class="small mb-2">One punch per row: <b>employee code</b>, <b>date &amp; time</b> (optional: device id). A header row is allowed. Date and time may also be in two columns.</p>
+<pre class="small bg-light border rounded p-2 mb-2">EmpCode,PunchTime,Device
+EMP0001,2026-11-27 09:28,GATE-1
+EMP0001,27-11-2026 18:42,GATE-1
+EMP0002,27/11/2026,09:41</pre>
+        <p class="small text-muted mb-0">Date formats: yyyy-MM-dd, dd-MM-yyyy, dd/MM/yyyy or dd-MMM-yyyy · time 24-hour (HH:mm) or with AM/PM.</p>
+        <div id="result" class="mt-3"></div>
+    </div>
+    <div class="entry-actions">
+        <a class="btn btn-ghost" href="/Attendance/Log" data-back="/Attendance/Log">Back</a>
+        <button class="btn btn-crm" type="submit"><i class="bi bi-upload"></i> Import</button>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        $('#frm').on('submit', function (e) {
+            e.preventDefault();
+            const $b = $(this).find('[type=submit]').prop('disabled', true);
+            $.ajax({ url: '/Attendance/ImportSave', type: 'POST', data: new FormData(this), processData: false, contentType: false }).then(r => {
+                crm.toast(r.message, r.success);
+                $('#result').html(`<div class="alert ${r.success ? 'alert-success' : 'alert-danger'} small mb-0"><b>${crm.esc(r.message)}</b>
+                    ${r.errors && r.errors.length ? '<ul class="mb-0 mt-2">' + r.errors.map(x => `<li>${crm.esc(x)}</li>`).join('') + '</ul>' : ''}
+                    ${r.inserted ? '<div class="mt-2"><a href="/Attendance/Log">Open attendance log</a></div>' : ''}</div>`);
+            }).always(() => $b.prop('disabled', false));
+        });
+    </script>
+}

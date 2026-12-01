@@ -1,0 +1,85 @@
+@using ScriptCRMApp.Models
+@{
+    ViewData["Title"] = "Follow-ups";
+}
+<div class="page-head">
+    <div><h1>Follow-up List</h1><div class="sub">Calls, WhatsApp, meetings and visits planned with leads – record each result and plan the next one</div></div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-ghost" href="/Followup/Leads"><i class="bi bi-people"></i> Lead-wise view</a>
+        <button class="btn btn-crm" onclick="fu.schedule()"><i class="bi bi-plus-lg"></i> Schedule follow-up</button>
+    </div>
+</div>
+
+<div class="pill-tabs" id="tabs"></div>
+
+<div class="crm-card">
+    <div class="bd">
+        <div class="grid-filters">
+            <div class="picker-box"><select class="form-select form-select-sm" id="fEmp" data-placeholder="All employees"></select></div>
+            <select class="form-select form-select-sm" id="fType"><option value="">All types</option>@foreach (string t in FollowupLists.Types){<option>@t</option>}</select>
+            <input type="date" class="form-control form-control-sm" id="fFrom" title="Follow-up from" />
+            <input type="date" class="form-control form-control-sm" id="fTo" title="Follow-up to" />
+            <button class="btn btn-sm btn-link" id="btnClear">Clear filters</button>
+            <span class="ms-auto small text-muted" id="doneToday"></span>
+        </div>
+        <table id="grid" class="table table-sm w-100">
+            <thead><tr><th>Follow-up on</th><th>Lead</th><th>Type</th><th>Purpose / result</th><th>Assigned to</th><th>Status</th><th></th></tr></thead>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/followup.js" asp-append-version="true"></script>
+    <script>
+        const qs = new URLSearchParams(location.search);
+        let view = qs.get('view') || 'today';
+        const TABS = [['today', 'Today'], ['overdue', 'Overdue'], ['upcoming', 'Upcoming'], ['pending', 'All pending'], ['done', 'Done'], ['cancelled', 'Cancelled'], ['all', 'All']];
+
+        const $emp = $('#fEmp');
+        crm.picker($emp, '/Lookup/Employees', null, { all: true });
+
+        function filters() { return { employeeId: $emp.val() || 0, type: $('#fType').val(), fromDate: $('#fFrom').val(), toDate: $('#fTo').val() }; }
+
+        function loadTabs() {
+            $.getJSON('/Followup/TabCounts', { employeeId: $emp.val() || 0 }).then(c => {
+                $('#tabs').html(TABS.map(([k, l]) => `<button data-v="${k}" class="${crm.tone(k)} ${k === view ? 'active' : ''}">${l}<span class="cnt ${k === 'overdue' && c[k] ? 'fw-bold' : ''}">${c[k] || 0}</span></button>`).join(''));
+                $('#doneToday').html(`<i class="bi bi-check2-circle text-success"></i> ${c.doneToday} done today`);
+            });
+        }
+        $('#tabs').on('click', 'button', function () {
+            view = $(this).data('v');
+            $('#tabs button').removeClass('active'); $(this).addClass('active');
+            dt.ajax.reload();
+        });
+
+        const dt = crm.grid('#grid', '/Followup/FollowupGetData', [
+            { data: 'FollowUpDate', render: (d, t, r) => fu.when(d, r.IsOverdue) + (r.DoneOn ? `<div class="small text-muted">${r.Status === 'Done' ? 'done' : 'cancelled'} ${crm.esc(r.DoneOn)}</div>` : '') },
+            {
+                data: 'CustomerName', render: (d, t, r) => fu.leadPage(r.LeadId, d) +
+                    `<div class="small text-muted">${crm.esc(r.LeadNo)} · <a href="tel:${crm.esc(r.Mobile)}">${crm.esc(r.Mobile)}</a></div><div>${crm.stage(r.Stage)} ${crm.pri(r.LeadPriority)}</div>`
+            },
+            { data: 'FollowUpType', render: d => fu.type(d) },
+            {
+                data: 'Purpose', orderable: false, render: (d, t, r) => (d ? `<div>${crm.esc(d)}</div>` : '') +
+                    (r.Outcome ? fu.outcome(r.Outcome) : '') + (r.Remarks ? `<div class="small text-muted text-truncate" style="max-width:320px" title="${crm.esc(r.Remarks)}">${crm.esc(r.Remarks)}</div>` : '')
+            },
+            { data: 'EmployeeName', render: (d, t, r) => d ? `<a href="/Employee/Details/${r.AssignedTo}">${crm.esc(d)}</a>` : '<span class="text-muted">—</span>' },
+            { data: 'Status', render: (d, t, r) => fu.status(d, r.IsOverdue) },
+            {
+                data: null, orderable: false, className: 'row-actions text-nowrap text-end', render: (d, t, r) => `
+                ${r.Status === 'Pending' ? `<button class="btn btn-sm btn-crm" onclick="fu.complete(${r.FollowUpId})" title="Record result"><i class="bi bi-check2-circle"></i> Done</button>
+                <button class="btn btn-sm btn-ghost" onclick="fu.reschedule(${r.FollowUpId})" title="Reschedule"><i class="bi bi-calendar-event"></i></button>` : ''}
+                <a class="btn btn-sm btn-ghost" href="/Followup/Lead/${r.LeadId}" title="All follow-ups of this lead"><i class="bi bi-clock-history"></i></a>
+                <a class="btn btn-sm btn-ghost" href="https://wa.me/91${crm.esc(r.Mobile)}" target="_blank" rel="noopener" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+                <button class="btn btn-sm btn-ghost text-danger" onclick="fu.del(${r.FollowUpId}).then(reloadAll)" title="Delete"><i class="bi bi-trash"></i></button>`
+            }
+        ], { data: () => Object.assign({ view }, filters()) });
+
+        function reloadAll() { dt.ajax.reload(null, false); loadTabs(); }
+
+        $emp.on('change', () => { dt.ajax.reload(); loadTabs(); });
+        $('#fType, #fFrom, #fTo').on('change', () => dt.ajax.reload());
+        $('#btnClear').on('click', () => { $('#fType,#fFrom,#fTo').val(''); $emp.val(null).trigger('change'); dt.search(''); });
+        loadTabs();
+    </script>
+}

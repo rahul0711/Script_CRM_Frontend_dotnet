@@ -1,0 +1,28 @@
+# ---- Build output (re-created by dotnet build / publish) ----
+bin/
+obj/
+publish/
+*.zip
+
+# ---- Visual Studio / VS Code / Rider ----
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.rsuser
+
+# ---- Secrets: DB connection string with password ----
+# Copy ScriptCRMApp/appsettings.Secrets.example.json -> appsettings.Secrets.json and fill it in.
+appsettings.Secrets.json
+appsettings.*.local.json
+.env
+
+# ---- Runtime data (never commit) ----
+# uploaded customer photos / documents and the login-cookie / token encryption keys
+**/App_Data/
+logs/
+
+# ---- OS ----
+.DS_Store
+Thumbs.db

@@ -1,0 +1,77 @@
+@{
+    ViewData["Title"] = "Employees";
+}
+<div class="page-head">
+    <div><h1>Employee Master</h1><div class="sub">All staff with their department, designation, unit and shift</div></div>
+    <button class="btn btn-crm" onclick="hr.openEmployeeForm(0)"><i class="bi bi-plus-lg"></i> Add employee</button>
+</div>
+
+<div class="stage-tabs" id="statusTabs"></div>
+
+<div class="crm-card">
+    <div class="bd">
+        <div class="grid-filters">
+            <select class="form-select form-select-sm" id="fDept"></select>
+            <select class="form-select form-select-sm" id="fDesig"></select>
+            <select class="form-select form-select-sm" id="fUnit"></select>
+            <button class="btn btn-sm btn-link" id="btnClear">Clear filters</button>
+        </div>
+        <table id="grid" class="table table-sm w-100">
+            <thead>
+                <tr><th>Code</th><th>Employee</th><th>Mobile</th><th>Department</th><th>Designation</th><th>Unit</th><th>Shift</th><th>Type</th><th>Joined</th><th>Status</th><th></th></tr>
+            </thead>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const qs = new URLSearchParams(location.search);
+        let curStatus = qs.has('status') ? qs.get('status') : 'Active';
+        const statuses = ['Active', 'Inactive', 'Resigned', 'Terminated', ''];
+
+        function loadTabs() {
+            $.getJSON('/Employee/StatusCounts').then(c => {
+                const total = Object.values(c).reduce((a, x) => a + x, 0);
+                $('#statusTabs').html(statuses.map(s => `<button data-s="${s}" class="${s === curStatus ? 'active' : ''}">${s || 'All'}<span class="cnt">${s ? (c[s] || 0) : total}</span></button>`).join(''));
+            });
+        }
+        $('#statusTabs').on('click', 'button', function () {
+            curStatus = String($(this).data('s'));
+            $('#statusTabs button').removeClass('active'); $(this).addClass('active');
+            dt.ajax.reload();
+        });
+
+        $.when(
+            crm.fill('#fDept', '/Lookup/Departments', 'All departments', qs.get('departmentId')),
+            crm.fill('#fDesig', '/Lookup/Designations', 'All designations', qs.get('designationId')),
+            crm.fill('#fUnit', '/Lookup/Units', 'All units', qs.get('unitId'))
+        ).then(() => { if (qs.get('departmentId') || qs.get('designationId') || qs.get('unitId')) dt.ajax.reload(); });
+
+        const dt = crm.grid('#grid', '/Employee/EmployeeGetData', [
+            { data: 'EmpCode', render: (d, t, r) => hr.empLink(r.EmployeeId, d) },
+            { data: 'EmployeeName', render: (d, t, r) => hr.empLink(r.EmployeeId, d) + (r.Email ? `<div class="small text-muted">${crm.esc(r.Email)}</div>` : '') },
+            { data: 'Mobile', render: d => `<a href="tel:${crm.esc(d)}">${crm.esc(d)}</a>` },
+            { data: 'DepartmentName' }, { data: 'DesignationName' }, { data: 'UnitName' }, { data: 'ShiftName' },
+            { data: 'EmploymentType' },
+            { data: 'DateOfJoining', className: 'text-nowrap' },
+            { data: 'Status', render: d => hr.empStatus(d) },
+            {
+                data: null, orderable: false, className: 'row-actions text-nowrap text-end', render: (d, t, r) => `
+                <a class="btn btn-sm btn-ghost" href="/Employee/Details/${r.EmployeeId}" title="Details"><i class="bi bi-person-vcard"></i></a>
+                <button class="btn btn-sm btn-ghost" onclick="hr.openEmployeeForm(${r.EmployeeId}, reloadAll)" title="Edit"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-sm btn-ghost text-danger" onclick="delEmp(${r.EmployeeId}, '${crm.esc(r.EmployeeName).replace(/'/g, '&#39;')}')" title="Delete"><i class="bi bi-trash"></i></button>`
+            }
+        ], {
+            search: qs.get('q') || '',
+            data: () => ({ status: curStatus, departmentId: $('#fDept').val() || 0, designationId: $('#fDesig').val() || 0, unitId: $('#fUnit').val() || 0 })
+        });
+
+        function reloadAll() { dt.ajax.reload(null, false); loadTabs(); }
+        function delEmp(id, name) { crm.confirmPost(`Delete employee ${name}?`, '/Employee/EmployeeDelete', { id }).then(reloadAll); }
+
+        $('#fDept, #fDesig, #fUnit').on('change', () => dt.ajax.reload());
+        $('#btnClear').on('click', () => { $('#fDept,#fDesig,#fUnit').val(''); dt.search('').ajax.reload(); });
+        loadTabs();
+    </script>
+}

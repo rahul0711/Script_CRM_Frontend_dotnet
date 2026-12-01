@@ -1,0 +1,364 @@
+@model ScriptCRMApp.Models.LeadModel
+@{
+    ViewData["Title"] = Model.CustomerName;
+    string initials = string.Concat((Model.CustomerName ?? "?").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => char.ToUpper(s[0])));
+    string leadText = Model.LeadNo + " - " + Model.CustomerName;
+    string D(string? v) => string.IsNullOrWhiteSpace(v) ? "—" : v;
+}
+<div class="mb-2"><a href="/Lead/Index" class="small"><i class="bi bi-chevron-left"></i> Leads</a></div>
+
+<div class="pipeline-path" id="path"></div>
+
+<div class="row g-3">
+    <!-- ============ Left: About ============ -->
+    <div class="col-xl-3 col-lg-4">
+        <div class="crm-card mb-3">
+            <div class="bd text-center">
+                @if (Model.PhotoUrl != "")
+                {
+                    <a href="@Model.PhotoUrl" target="_blank" title="View photo"><img class="avatar lg mb-2" src="@Model.PhotoUrl" alt="@Model.CustomerName" /></a>
+                }
+                else
+                {
+                    <span class="avatar lg mb-2">@initials</span>
+                }
+                <h5 class="fw-bold mb-0">@Model.CustomerName</h5>
+                <div class="text-muted small">@Model.LeadNo · created @Model.CreatedOn</div>
+                <div class="mt-2" id="stageBadge"></div>
+                <div class="d-flex justify-content-center gap-2 mt-3">
+                    <a class="btn btn-ghost btn-sm" href="tel:@Model.Mobile" title="Call"><i class="bi bi-telephone"></i></a>
+                    <a class="btn btn-ghost btn-sm" href="https://wa.me/91@(Model.Mobile)" target="_blank" rel="noopener" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+                    @if (!string.IsNullOrEmpty(Model.Email))
+                    {
+                        <a class="btn btn-ghost btn-sm" href="mailto:@Model.Email" title="Email"><i class="bi bi-envelope"></i></a>
+                    }
+                    <button class="btn btn-ghost btn-sm" onclick="crm.openLeadForm(@Model.LeadId, () => location.reload())" title="Edit"><i class="bi bi-pencil"></i></button>
+                    <div class="dropdown">
+                        <button class="btn btn-ghost btn-sm" data-bs-toggle="dropdown"><i class="bi bi-three-dots"></i></button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item text-danger" href="#" onclick="crm.changeStage(@Model.LeadId,'Lost',()=>location.reload());return false;"><i class="bi bi-x-octagon me-2"></i>Close as lost</a></li>
+                            <li><a class="dropdown-item text-danger" href="#" onclick="crm.changeStage(@Model.LeadId,'Rejected',()=>location.reload());return false;"><i class="bi bi-slash-circle me-2"></i>Mark rejected</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="crm-card">
+            <div class="hd">About this lead</div>
+            <div class="bd pt-0">
+                <dl class="prop-list mb-0">
+                    <dt>Mobile</dt><dd>@Model.Mobile @(string.IsNullOrEmpty(Model.AltMobile) ? "" : " / " + Model.AltMobile)</dd>
+                    <dt>Email</dt><dd>@D(Model.Email)</dd>
+                    <dt>Loan type</dt><dd>@D(Model.LoanTypeName)</dd>
+                    <dt>Required amount</dt><dd>₹@Model.RequiredAmount.ToString("N0") @(Model.TenureMonths > 0 ? $"· {Model.TenureMonths} months" : "")</dd>
+                    <dt>Purpose</dt><dd>@D(Model.Purpose)</dd>
+                    <dt>Employment</dt><dd>@D(Model.EmploymentType) @(string.IsNullOrEmpty(Model.EmployerName) ? "" : "· " + Model.EmployerName)</dd>
+                    <dt>Monthly income</dt><dd>₹@Model.MonthlyIncome.ToString("N0")</dd>
+                    <dt>Date of birth / Gender</dt><dd>@D(Model.DOB) / @D(Model.Gender)</dd>
+                    <dt>Address</dt><dd>@D(string.Join(", ", new[] { Model.Address, Model.City, Model.State, Model.Pincode }.Where(s => !string.IsNullOrWhiteSpace(s))))</dd>
+                    <dt>Lead source</dt><dd>@D(Model.LeadSource)</dd>
+                    <dt>Priority</dt><dd><span class="pri-@Model.Priority"><i class="bi bi-circle-fill" style="font-size:.5rem"></i></span> @Model.Priority</dd>
+                    <dt>Lead owner</dt><dd>@D(Model.AssignedToName)</dd>
+                    <dt>Next follow-up</dt><dd>@(string.IsNullOrEmpty(Model.NextFollowUp) ? "—" : DateTime.Parse(Model.NextFollowUp).ToString("dd-MMM-yyyy hh:mm tt"))
+                        <a class="small ms-1" href="/Followup/Lead/@Model.LeadId">manage</a></dd>
+                    <dt>Remarks</dt><dd>@D(Model.Remarks)</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ Center: tabs ============ -->
+    <div class="col-xl-6 col-lg-8">
+        <ul class="nav nav-crm mb-3" role="tablist">
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabActivity">Activity</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabFollow">Follow-ups <span class="text-muted" id="fuCnt"></span></button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabVerify">Verification</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabDocs">Documents</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabApps">Applications</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabDisb">Disbursement</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabTasks">Tasks <span class="text-muted" id="taskCnt"></span></button></li>
+        </ul>
+        <div class="tab-content">
+            <!-- Activity -->
+            <div class="tab-pane fade show active" id="tabActivity">
+                <div class="crm-card mb-3">
+                    <div class="bd">
+                        <div class="btn-group btn-group-sm mb-2 flex-wrap" id="actTypes">
+                            @foreach (var t in new[] { ("Note", "bi-sticky"), ("Call", "bi-telephone"), ("Email", "bi-envelope"), ("Meeting", "bi-people") })
+                            {
+                                <input type="radio" class="btn-check" name="actType" id="at@(t.Item1)" value="@t.Item1" @(t.Item1 == "Note" ? "checked" : "")>
+                                <label class="btn btn-outline-secondary" for="at@(t.Item1)"><i class="bi @t.Item2"></i> @t.Item1</label>
+                            }
+                        </div>
+                        <form id="frmAct" autocomplete="off">
+                            <input type="hidden" name="LeadId" value="@Model.LeadId" />
+                            <input type="hidden" name="ActivityType" value="Note" />
+                            <div class="row g-2">
+                                <div class="col-md-8"><input class="form-control form-control-sm" name="Subject" placeholder="Subject" maxlength="200" /></div>
+                                <div class="col-md-4"><input type="datetime-local" class="form-control form-control-sm" name="ActivityDate" title="Date / due date" /></div>
+                                <div class="col-12"><textarea class="form-control form-control-sm" name="Description" rows="2" placeholder="Write a note, call outcome or task details…" maxlength="2000"></textarea></div>
+                            </div>
+                            <div class="text-end mt-2"><button class="btn btn-crm btn-sm" type="submit">Save <span id="actLbl">note</span></button></div>
+                        </form>
+                    </div>
+                </div>
+                <div class="timeline" id="timeline"></div>
+            </div>
+
+            <!-- Follow-ups -->
+            <div class="tab-pane fade" id="tabFollow">
+                <div class="crm-card">
+                    <div class="hd">Follow-ups
+                        <div class="ms-auto d-flex gap-2">
+                            <a class="btn btn-ghost btn-sm" href="/Followup/Lead/@Model.LeadId"><i class="bi bi-clock-history"></i> Full view</a>
+                            <button class="btn btn-crm btn-sm" onclick="fu.schedule(LEAD.id)"><i class="bi bi-calendar-plus"></i> Schedule follow-up</button>
+                        </div>
+                    </div>
+                    <div class="bd" id="fuList"></div>
+                </div>
+            </div>
+
+            <!-- Verification -->
+            <div class="tab-pane fade" id="tabVerify">
+                <div class="crm-card">
+                    <div class="hd">Verification &amp; eligibility <button class="btn btn-crm btn-sm ms-auto" onclick="crm.openVerification(LEAD.id, LEAD.text, refreshAll)"><i class="bi bi-shield-check"></i> Verify / update</button></div>
+                    <div class="bd" id="verifyBody"></div>
+                </div>
+            </div>
+
+            <!-- Documents -->
+            <div class="tab-pane fade" id="tabDocs">
+                <div class="crm-card mb-3">
+                    <div class="hd">Document checklist <span class="small text-muted fw-normal" id="docProgress"></span>
+                        <button class="btn btn-crm btn-sm ms-auto" onclick="crm.openUpload(LEAD.id, LEAD.text, refreshAll)"><i class="bi bi-cloud-arrow-up"></i> Upload</button></div>
+                    <div class="bd py-2" id="checklist"></div>
+                </div>
+                <div class="crm-card">
+                    <div class="hd">Uploaded files</div>
+                    <div class="bd p-0"><div class="table-responsive"><table class="table table-sm mb-0" id="docTable"></table></div></div>
+                </div>
+            </div>
+
+            <!-- Applications -->
+            <div class="tab-pane fade" id="tabApps">
+                <div class="crm-card">
+                    <div class="hd">Bank / NBFC applications
+                        <button class="btn btn-crm btn-sm ms-auto" onclick="crm.openApplication({leadId: LEAD.id, leadText: LEAD.text, amount: LEAD.amount, tenure: LEAD.tenure}, refreshAll)"><i class="bi bi-plus-lg"></i> Log application</button></div>
+                    <div class="bd p-0"><div class="table-responsive"><table class="table table-sm mb-0" id="appTable"></table></div></div>
+                </div>
+            </div>
+
+            <!-- Disbursement -->
+            <div class="tab-pane fade" id="tabDisb">
+                <div class="crm-card">
+                    <div class="hd">Disbursements</div>
+                    <div class="bd p-0"><div class="table-responsive"><table class="table table-sm mb-0" id="disbTable"></table></div></div>
+                </div>
+            </div>
+
+            <!-- Tasks -->
+            <div class="tab-pane fade" id="tabTasks">
+                <div class="crm-card">
+                    <div class="hd">Tasks &amp; client visits
+                        <div class="ms-auto d-flex gap-2">
+                            <button class="btn btn-ghost btn-sm" onclick="task.assign({ leadId: LEAD.id, type: 'Client Visit' })"><i class="bi bi-geo-alt"></i> Client visit</button>
+                            <button class="btn btn-crm btn-sm" onclick="task.assign({ leadId: LEAD.id })"><i class="bi bi-person-check"></i> Assign task</button>
+                        </div>
+                    </div>
+                    <div class="bd p-0"><div class="table-responsive"><table class="table table-sm mb-0" id="taskTable"></table></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ Right: summary ============ -->
+    <div class="col-xl-3 d-none d-xl-block">
+        <div class="crm-card mb-3">
+            <div class="hd"><i class="bi bi-shield-check"></i> Eligibility</div>
+            <div class="bd" id="sideVerify"></div>
+        </div>
+        <div class="crm-card mb-3">
+            <div class="hd"><i class="bi bi-folder2-open"></i> Documents</div>
+            <div class="bd" id="sideDocs"></div>
+        </div>
+        <div class="crm-card">
+            <div class="hd"><i class="bi bi-bank"></i> Lenders</div>
+            <div class="bd p-0" id="sideApps"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/task.js" asp-append-version="true"></script>
+    <script src="~/js/followup.js" asp-append-version="true"></script>
+    <script>
+        const LEAD = {
+            id: @Model.LeadId,
+            text: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(leadText)),
+            stage: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Stage)),
+            amount: @Model.RequiredAmount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            tenure: @Model.TenureMonths
+        };
+        const PIPE = ['New Lead', 'Verification', 'Documents', 'Bank Application', 'Approved', 'Disbursed'];
+        const actIcon = { Note: 'bi-sticky', Call: 'bi-telephone', Email: 'bi-envelope', Meeting: 'bi-people', Task: 'bi-check2-square', Stage: 'bi-signpost-split', System: 'bi-gear', 'Follow-up': 'bi-arrow-repeat' };
+        let APPS = [];
+
+        // ---------- pipeline path ----------
+        function renderPath() {
+            const closed = LEAD.stage === 'Lost' || LEAD.stage === 'Rejected';
+            const ci = PIPE.indexOf(LEAD.stage);
+            $('#path').html(PIPE.map((s, i) => `<div class="seg ${i < ci ? 'done' : ''} ${i === ci ? 'current' : ''}" data-s="${s}" title="Move to ${s}">${i < ci ? '<i class="bi bi-check-lg"></i> ' : ''}${s}</div>`).join('')
+                + (closed ? `<div class="seg closed">${LEAD.stage}</div>` : ''));
+            $('#stageBadge').html(crm.stage(LEAD.stage));
+        }
+        $('#path').on('click', '.seg[data-s]', function () {
+            const s = $(this).data('s');
+            if (s === LEAD.stage) return;
+            if (confirm(`Move this lead to "${s}"?`)) crm.changeStage(LEAD.id, s, () => { LEAD.stage = s; renderPath(); loadTimeline(); });
+        });
+
+        // ---------- activity ----------
+        $('#actTypes').on('change', 'input', function () {
+            $('#frmAct [name=ActivityType]').val(this.value);
+            $('#actLbl').text(this.value.toLowerCase());
+        });
+        $('#frmAct').on('submit', function (e) {
+            e.preventDefault();
+            crm.post('/Lead/ActivitySave', crm.formObj($(this))).then(() => { this.reset(); $('#frmAct [name=ActivityType]').val($('#actTypes input:checked').val()); refreshAll(); });
+        });
+        function loadTimeline() {
+            $.getJSON('/Lead/ActivityGetData', { leadId: LEAD.id }).then(list => {
+                $('#timeline').html(list.length ? list.map(a => `
+                    <div class="tl-item">
+                        <span class="tl-ic ic-${a.ActivityType}"><i class="bi ${actIcon[a.ActivityType] || 'bi-dot'}"></i></span>
+                        <div class="tl-hd"><span><b class="text-dark">${a.ActivityType}</b> · ${crm.esc(a.CreatedByName)}</span><span>${crm.esc(a.ActivityDate)}</span></div>
+                        ${a.Subject ? `<div class="tl-sub">${crm.esc(a.Subject)}</div>` : ''}
+                        ${a.Description ? `<div class="tl-desc">${crm.esc(a.Description)}</div>` : ''}
+                        ${a.ActivityType === 'Task' ? (a.IsCompleted ? '<div class="small text-success mt-1"><i class="bi bi-check-circle"></i> Completed</div>'
+                            : `<button class="btn btn-sm btn-ghost mt-2" onclick="completeTask(${a.ActivityId})"><i class="bi bi-check2"></i> Mark complete</button>`) : ''}
+                    </div>`).join('') : '<div class="empty"><i class="bi bi-clock-history"></i>No activity yet</div>');
+            });
+        }
+        function completeTask(id) { crm.post('/Lead/ActivityComplete', { id }).then(loadTimeline); }
+
+        // ---------- verification ----------
+        function loadVerification() {
+            $.getJSON('/Verification/VerificationGet', { leadId: LEAD.id }).then(r => {
+                const v = r.data, tick = b => b ? '<i class="bi bi-check-circle-fill text-success"></i>' : '<i class="bi bi-circle text-muted"></i>';
+                if (!v.VerifiedOn) {
+                    $('#verifyBody').html('<div class="empty"><i class="bi bi-shield"></i>Not verified yet. Click <b>Verify / update</b> to record KYC and check eligibility.</div>');
+                    $('#sideVerify').html('<div class="text-muted small">Pending verification</div>');
+                    return;
+                }
+                $('#verifyBody').html(`
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="check-item"><span>PAN ${crm.esc(v.PanNo || '')}</span>${tick(v.PanVerified)}</div>
+                            <div class="check-item"><span>Aadhaar ${v.AadhaarLast4 ? 'XXXX-XXXX-' + crm.esc(v.AadhaarLast4) : ''}</span>${tick(v.AadhaarVerified)}</div>
+                            <div class="check-item"><span>Address</span>${tick(v.AddressVerified)}</div>
+                            <div class="check-item"><span>Employment / business</span>${tick(v.EmploymentVerified)}</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="check-item"><span>CIBIL score</span><b>${v.CibilScore || '—'}</b></div>
+                            <div class="check-item"><span>Net income</span><b>${crm.money(v.MonthlyIncome)}</b></div>
+                            <div class="check-item"><span>Existing EMIs</span><b>${crm.money(v.ExistingEmi)}</b></div>
+                            <div class="check-item"><span>FOIR · ROI · Tenure</span><b>${v.FoirPct}% · ${v.RoiAssumed}% · ${v.TenureMonths}m</b></div>
+                        </div>
+                        <div class="col-12"><div class="elig-box d-flex justify-content-around flex-wrap gap-2">
+                            <div><div class="small text-muted">Eligible amount</div><div class="v">${crm.money(v.EligibleAmount)}</div></div>
+                            <div><div class="small text-muted">Status</div><div class="mt-2">${crm.status(v.EligibilityStatus)}</div></div></div></div>
+                        ${v.Remarks ? `<div class="col-12 small"><b>Remarks:</b> ${crm.esc(v.Remarks)}</div>` : ''}
+                        <div class="col-12 small text-muted">Verified by ${crm.esc(v.VerifiedByName)} on ${crm.esc(v.VerifiedOn)}</div>
+                    </div>`);
+                $('#sideVerify').html(`<div class="d-flex justify-content-between"><span class="text-muted">Status</span>${crm.status(v.EligibilityStatus)}</div>
+                    <div class="d-flex justify-content-between mt-2"><span class="text-muted">CIBIL</span><b>${v.CibilScore || '—'}</b></div>
+                    <div class="d-flex justify-content-between mt-2"><span class="text-muted">Eligible</span><b>${crm.money(v.EligibleAmount)}</b></div>`);
+            });
+        }
+
+        // ---------- documents ----------
+        function loadDocs() {
+            $.getJSON('/Document/Checklist', { leadId: LEAD.id }).then(list => {
+                const mand = list.filter(x => x.IsMandatory), done = mand.filter(x => x.Verified > 0).length;
+                $('#docProgress').text(`· ${done}/${mand.length} mandatory verified`);
+                $('#checklist').html(list.map(x => `<div class="check-item">
+                    <span>${x.Verified ? '<i class="bi bi-check-circle-fill text-success"></i>' : x.Received ? '<i class="bi bi-circle-half text-warning"></i>' : '<i class="bi bi-circle text-muted"></i>'}
+                    ${crm.esc(x.DocTypeName)} ${x.IsMandatory ? '<span class="text-danger">*</span>' : ''}</span>
+                    ${x.Received ? `<span class="small text-muted">${x.Verified ? 'Verified' : 'Received'}</span>` : `<button class="btn btn-sm btn-link p-0" onclick="crm.openUpload(LEAD.id, LEAD.text, refreshAll, ${x.DocTypeId})">Upload</button>`}
+                </div>`).join(''));
+                const pct = mand.length ? Math.round(done / mand.length * 100) : 0;
+                $('#sideDocs').html(`<div class="d-flex justify-content-between small mb-1"><span>Mandatory verified</span><b>${done}/${mand.length}</b></div>
+                    <div class="progress" style="height:8px"><div class="progress-bar" style="width:${pct}%;background:#00bda5"></div></div>`);
+            });
+            $.post('/Document/DocumentGetData', { leadId: LEAD.id, length: -1 }).then(r => {
+                $('#docTable').html(r.data.length ? `<thead><tr><th>Type</th><th>File</th><th>Status</th><th>Uploaded</th><th></th></tr></thead><tbody>${r.data.map(d => `
+                    <tr><td>${crm.esc(d.DocTypeName)}</td>
+                        <td><a href="/Document/Download/${d.DocumentId}" target="_blank"><i class="bi bi-file-earmark"></i> ${crm.esc(d.FileName)}</a>${d.Remarks ? `<div class="small text-muted">${crm.esc(d.Remarks)}</div>` : ''}</td>
+                        <td>${crm.status(d.Status)}</td><td class="small">${crm.esc(d.UploadedOn)}<div class="text-muted">${crm.esc(d.UploadedByName)}</div></td>
+                        <td class="text-end text-nowrap row-actions">
+                            ${d.Status !== 'Verified' ? `<button class="btn btn-sm btn-ghost text-success" title="Verify" onclick="crm.docStatus(${d.DocumentId},'Verified',refreshAll)"><i class="bi bi-check-lg"></i></button>` : ''}
+                            ${d.Status !== 'Rejected' ? `<button class="btn btn-sm btn-ghost text-warning" title="Reject" onclick="crm.docStatus(${d.DocumentId},'Rejected',refreshAll)"><i class="bi bi-x-lg"></i></button>` : ''}
+                            <button class="btn btn-sm btn-ghost text-danger" title="Remove" onclick="crm.confirmPost('Remove this document?','/Document/DocumentDelete',{id:${d.DocumentId}}).then(refreshAll)"><i class="bi bi-trash"></i></button>
+                        </td></tr>`).join('')}</tbody>` : '<tbody><tr><td class="empty"><i class="bi bi-folder"></i>No documents uploaded</td></tr></tbody>');
+            });
+        }
+
+        // ---------- applications ----------
+        function loadApps() {
+            $.post('/Application/ApplicationGetData', { leadId: LEAD.id, length: -1 }).then(r => {
+                APPS = r.data;
+                $('#appTable').html(APPS.length ? `<thead><tr><th>Lender</th><th>Ref / login</th><th class="text-end">Applied</th><th>Status</th><th class="text-end">Sanctioned</th><th></th></tr></thead><tbody>${APPS.map((a, i) => `
+                    <tr><td class="fw-semibold">${crm.esc(a.BankName)}<div class="small text-muted">${a.BankType}</div></td>
+                        <td>${crm.esc(a.ApplicationNo || '—')}<div class="small text-muted">${a.LoginDate} · ${a.AgeingDays}d</div></td>
+                        <td class="text-end amt">${crm.money(a.AppliedAmount)}</td>
+                        <td>${crm.status(a.Status)}${a.RejectionReason ? `<div class="small text-danger">${crm.esc(a.RejectionReason)}</div>` : ''}</td>
+                        <td class="text-end amt">${a.SanctionAmount ? crm.money(a.SanctionAmount) + `<div class="small text-muted">@@ ${a.Roi}%</div>` : '—'}</td>
+                        <td class="text-end text-nowrap row-actions">
+                            ${['Logged', 'Under Process', 'Approved', 'Rejected'].includes(a.Status) ? `<button class="btn btn-sm btn-ghost" title="Decision" onclick="crm.openDecision(APPS[${i}], refreshAll)"><i class="bi bi-check2-square"></i></button>` : ''}
+                            ${a.Status === 'Approved' ? `<button class="btn btn-sm btn-ghost text-success" title="Disburse" onclick="crm.openDisbursement({applicationId:${a.ApplicationId}}, refreshAll)"><i class="bi bi-cash-coin"></i></button>` : ''}
+                            ${['Logged', 'Under Process'].includes(a.Status) ? `<button class="btn btn-sm btn-ghost" title="Edit" onclick="crm.openApplication({applicationId:${a.ApplicationId}}, refreshAll)"><i class="bi bi-pencil"></i></button>
+                              <button class="btn btn-sm btn-ghost text-danger" title="Withdraw" onclick="crm.confirmPost('Withdraw this application?','/Application/ApplicationWithdraw',{id:${a.ApplicationId}}).then(refreshAll)"><i class="bi bi-arrow-counterclockwise"></i></button>` : ''}
+                        </td></tr>`).join('')}</tbody>` : '<tbody><tr><td class="empty"><i class="bi bi-bank"></i>No applications logged yet</td></tr></tbody>');
+                $('#sideApps').html(APPS.length ? APPS.map(a => `<div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom"><span class="small fw-semibold">${crm.esc(a.BankName)}</span>${crm.status(a.Status)}</div>`).join('')
+                    : '<div class="p-3 small text-muted">No lenders yet</div>');
+            });
+            $.post('/Disbursement/DisbursementGetData', { leadId: LEAD.id, length: -1 }).then(r => {
+                $('#disbTable').html(r.data.length ? `<thead><tr><th>Date</th><th>Lender</th><th class="text-end">Amount</th><th>Loan A/c · UTR</th><th class="text-end">EMI</th><th class="text-end">Commission</th><th></th></tr></thead><tbody>${r.data.map(d => `
+                    <tr><td>${d.DisbursementDate}<div>${crm.status(d.DisbursementType)}</div></td><td>${crm.esc(d.BankName)}</td>
+                        <td class="text-end amt fw-semibold">${crm.money(d.DisbursedAmount)}</td>
+                        <td class="small">${crm.esc(d.LoanAccountNo || '—')}<div class="text-muted">${crm.esc(d.UtrNo || '')}</div></td>
+                        <td class="text-end amt">${d.EmiAmount ? crm.money(d.EmiAmount) : '—'}</td>
+                        <td class="text-end amt">${crm.money(d.CommissionAmount)}<div>${crm.status(d.CommissionStatus)}</div></td>
+                        <td class="row-actions"><button class="btn btn-sm btn-ghost" title="Edit" onclick="crm.openDisbursement({disbursementId:${d.DisbursementId}}, refreshAll)"><i class="bi bi-pencil"></i></button></td></tr>`).join('')}</tbody>`
+                    : '<tbody><tr><td class="empty"><i class="bi bi-cash"></i>No disbursement yet</td></tr></tbody>');
+            });
+        }
+
+        function refreshStage() {
+            $.getJSON('/Lead/LeadGet', { id: LEAD.id }).then(r => { if (r.success) { LEAD.stage = r.data.Stage; renderPath(); } });
+        }
+        // ---------- tasks ----------
+        function loadTasks() {
+            task.miniTable('#taskTable', { leadId: LEAD.id }, 'lead').then(rows => {
+                const open = rows.filter(t => t.Status === 'Open' || t.Status === 'In Progress').length;
+                $('#taskCnt').text(rows.length ? `(${open} open)` : '');
+            });
+        }
+
+        // ---------- follow-ups ----------
+        function loadFollowups() {
+            fu.timeline('#fuList', LEAD.id).then(rows => {
+                const p = rows.filter(f => f.Status === 'Pending').length;
+                $('#fuCnt').text(rows.length ? `(${p} pending)` : '');
+            });
+        }
+
+        function refreshAll() { refreshStage(); loadTimeline(); loadVerification(); loadDocs(); loadApps(); loadTasks(); loadFollowups(); }
+
+        // open a tab from the URL hash (e.g. /Lead/Detail/5#tabDocs)
+        if (location.hash && $(`[data-bs-target="${location.hash}"]`).length) bootstrap.Tab.getOrCreateInstance($(`[data-bs-target="${location.hash}"]`)[0]).show();
+
+        renderPath();
+        loadTimeline(); loadVerification(); loadDocs(); loadApps(); loadTasks(); loadFollowups();
+    </script>
+}

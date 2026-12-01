@@ -1,0 +1,28 @@
+@{
+    ViewData["Title"] = "Designations";
+}
+<div class="page-head">
+    <div><h1>Designations</h1><div class="sub">Job titles / roles assigned to employees</div></div>
+    <button class="btn btn-crm" onclick="edit(null)"><i class="bi bi-plus-lg"></i> Add designation</button>
+</div>
+<div class="crm-card"><div class="bd">
+    <table id="grid" class="table table-sm w-100">
+        <thead><tr><th>Designation</th><th>Description</th><th class="text-end">Employees</th><th></th></tr></thead>
+    </table>
+</div></div>
+
+
+@section Scripts {
+    <script>
+        const dt = crm.grid('#grid', '/Hr/DesignationGetData', [
+            { data: 'DesignationName', className: 'fw-semibold' },
+            { data: 'Description', className: 'text-muted' },
+            { data: 'EmployeeCount', className: 'text-end', render: (d, t, r) => d ? `<a href="/Employee/Index?designationId=${r.DesignationId}">${d}</a>` : '0' },
+            { data: null, orderable: false, className: 'text-end text-nowrap row-actions', render: () => `
+                <button class="btn btn-sm btn-ghost" onclick="edit(this)"><i class="bi bi-pencil"></i></button>
+                <button class="btn btn-sm btn-ghost text-danger" onclick="del(this)"><i class="bi bi-trash"></i></button>` }
+        ]);
+        function edit(el) { const r = el ? dt.row($(el).closest('tr')).data() : null; crm.go('/Hr/DesignationEntry' + (r ? '/' + r.DesignationId : '')); }
+        function del(el) { const r = dt.row($(el).closest('tr')).data(); crm.confirmPost(`Delete ${r.DesignationName}?`, '/Hr/DesignationDelete', { id: r.DesignationId }).then(() => dt.ajax.reload(null, false)); }
+    </script>
+}
